@@ -1288,47 +1288,94 @@ async function fireGlassShatter(){
     imgUrl=canvas.toDataURL('image/png');
   }catch(e){ imgUrl=null; } // bez zrzutu - spada do zwykłych szklanych kawałków, efekt wciąż działa
 
+  // Cała (kosztowna) budowa SVG pęknięcia dzieje się TERAZ, zanim cokolwiek pokażemy -
+  // inaczej dźwięk (odpalany od razu) wyprzedzał obraz, bo przeglądarka dukała przy budowaniu DOM-u po dźwięku
   const flash=document.createElement('div');
   flash.style.cssText='position:fixed;inset:0;background:#fff;z-index:9997;pointer-events:none;opacity:0;animation:flashPulse .35s ease-out forwards';
+
+  const NS='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('width',w);svg.setAttribute('height',h);
+  svg.style.cssText='position:fixed;inset:0;z-index:9996;pointer-events:none;animation:glassCrackIn .12s ease-out forwards;filter:drop-shadow(0 0 6px rgba(255,255,255,.25))';
+
+  // łamana, "chropowata" linia pęknięcia zamiast prostej - tak pęka prawdziwe szkło
+  const jaggedPts=(x0,y0,ang,len,segs)=>{
+    const pts=[[x0,y0]];let curAng=ang;
+    for(let i=1;i<=segs;i++){
+      curAng+=(Math.random()-.5)*0.5;
+      const segLen=(len/segs)*(0.65+Math.random()*0.7);
+      const last=pts[pts.length-1];
+      pts.push([last[0]+Math.cos(curAng)*segLen,last[1]+Math.sin(curAng)*segLen]);
+    }
+    return pts;
+  };
+  const pathD=pts=>pts.map((p,i)=>(i===0?'M':'L')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  // każde pęknięcie to PARA linii (ciemny cień + jasna krawędź) - dopiero to daje wrażenie grubości i połysku szkła, nie płaski rysunek
+  const drawCrack=(d,wMain,wShadow,opBright,opShadow)=>{
+    const sh=document.createElementNS(NS,'path');
+    sh.setAttribute('d',d);sh.setAttribute('fill','none');sh.setAttribute('stroke-linecap','round');sh.setAttribute('stroke-linejoin','round');
+    sh.setAttribute('stroke',`rgba(0,0,0,${opShadow})`);sh.setAttribute('stroke-width',wShadow);
+    sh.setAttribute('transform','translate(1.3,1.8)');
+    svg.appendChild(sh);
+    const br=document.createElementNS(NS,'path');
+    br.setAttribute('d',d);br.setAttribute('fill','none');br.setAttribute('stroke-linecap','round');br.setAttribute('stroke-linejoin','round');
+    br.setAttribute('stroke',`rgba(255,255,255,${opBright})`);br.setAttribute('stroke-width',wMain);
+    svg.appendChild(br);
+  };
+
+  // "mróz" uderzenia - rozmyta poświata w punkcie kontaktu, jak zmiażdżone szkło
+  const defs=document.createElementNS(NS,'defs');
+  const grad=document.createElementNS(NS,'radialGradient');
+  grad.setAttribute('id','glassFrost');
+  grad.innerHTML='<stop offset="0%" stop-color="#fff" stop-opacity=".85"/><stop offset="40%" stop-color="#fff" stop-opacity=".35"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/>';
+  defs.appendChild(grad);svg.appendChild(defs);
+  const frost=document.createElementNS(NS,'circle');
+  frost.setAttribute('cx',cx);frost.setAttribute('cy',cy);frost.setAttribute('r',60+Math.random()*25);
+  frost.setAttribute('fill','url(#glassFrost)');
+  svg.appendChild(frost);
+
+  // drobne mikropęknięcia tuż przy punkcie uderzenia (zmiażdżone szkło)
+  const microCount=22+Math.floor(Math.random()*10);
+  for(let i=0;i<microCount;i++){
+    const ang=Math.random()*Math.PI*2,len=10+Math.random()*28;
+    const pts=jaggedPts(cx,cy,ang,len,2);
+    drawCrack(pathD(pts),.6,1.2,.8,.3);
+  }
+
+  // główne pęknięcia promieniste, z losowymi bocznymi odnogami (realne szkło się rozgałęzia)
+  const mainCracks=11+Math.floor(Math.random()*5);
+  for(let i=0;i<mainCracks;i++){
+    const ang=(i/mainCracks)*Math.PI*2+(Math.random()-.5)*.35;
+    const len=Math.max(w,h)*(0.75+Math.random()*0.55);
+    const segs=5+Math.floor(Math.random()*3);
+    const pts=jaggedPts(cx,cy,ang,len,segs);
+    drawCrack(pathD(pts),1.1+Math.random()*.5,2.4+Math.random()*.6,.95,.45);
+    if(Math.random()<0.6&&pts.length>2){
+      const from=pts[1+Math.floor(Math.random()*(pts.length-2))];
+      const bAng=ang+(Math.random()<.5?1:-1)*(0.5+Math.random()*0.6);
+      const bPts=jaggedPts(from[0],from[1],bAng,len*(0.15+Math.random()*0.25),2+Math.floor(Math.random()*2));
+      drawCrack(pathD(bPts),.7,1.6,.75,.35);
+    }
+  }
+
+  // koncentryczne spękania wokół uderzenia
+  for(let r=30;r<120;r+=32){
+    const pts=10+Math.floor(Math.random()*4);
+    let ringPts=[];
+    for(let i=0;i<=pts;i++){
+      const a=(i/pts)*Math.PI*2,rr=r+(Math.random()-.5)*12;
+      ringPts.push([cx+Math.cos(a)*rr,cy+Math.sin(a)*rr]);
+    }
+    drawCrack(pathD(ringPts)+' Z',.6,1.3,.55,.3);
+  }
+
+  // SVG gotowe w pamięci - dopiero teraz, w jednej klatce, pokazujemy flash+trzęsienie+dźwięk+pęknięcie razem
+  await new Promise(res=>requestAnimationFrame(res));
   document.body.appendChild(flash);
   setTimeout(()=>flash.remove(),400);
   document.body.classList.add('shake-effect');
   setTimeout(()=>document.body.classList.remove('shake-effect'),600);
   glassBreakSound();
-
-  const NS='http://www.w3.org/2000/svg';
-  const svg=document.createElementNS(NS,'svg');
-  svg.setAttribute('width',w);svg.setAttribute('height',h);
-  svg.style.cssText='position:fixed;inset:0;z-index:9996;pointer-events:none;animation:glassCrackIn .12s ease-out forwards';
-  const mkLine=(x1,y1,x2,y2,width,op)=>{
-    const l=document.createElementNS(NS,'line');
-    l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2);
-    l.setAttribute('stroke','rgba(255,255,255,.85)');l.setAttribute('stroke-width',width);
-    l.setAttribute('opacity',op);l.setAttribute('stroke-linecap','round');
-    return l;
-  };
-  const mainCracks=14+Math.floor(Math.random()*6);
-  for(let i=0;i<mainCracks;i++){
-    const ang=(i/mainCracks)*Math.PI*2+(Math.random()-.5)*.3;
-    const len=Math.max(w,h)*(0.7+Math.random()*0.6);
-    const midLen=len*(0.4+Math.random()*0.2);
-    const jagX=cx+Math.cos(ang)*midLen+(Math.random()-.5)*30;
-    const jagY=cy+Math.sin(ang)*midLen+(Math.random()-.5)*30;
-    svg.appendChild(mkLine(cx,cy,jagX,jagY,1.6,.9));
-    svg.appendChild(mkLine(jagX,jagY,cx+Math.cos(ang)*len,cy+Math.sin(ang)*len,1.1,.6));
-  }
-  for(let r=26;r<110;r+=28){
-    let d='';
-    const pts=10+Math.floor(Math.random()*4);
-    for(let i=0;i<=pts;i++){
-      const a=(i/pts)*Math.PI*2,rr=r+(Math.random()-.5)*10;
-      d+=(i===0?'M':'L')+(cx+Math.cos(a)*rr)+' '+(cy+Math.sin(a)*rr)+' ';
-    }
-    const path=document.createElementNS(NS,'path');
-    path.setAttribute('d',d+'Z');path.setAttribute('fill','none');
-    path.setAttribute('stroke','rgba(255,255,255,.55)');path.setAttribute('stroke-width','1');
-    svg.appendChild(path);
-  }
   document.body.appendChild(svg);
 
   setTimeout(()=>{
@@ -1344,7 +1391,7 @@ async function fireGlassShatter(){
       blackCover.style.opacity='0';
       setTimeout(()=>blackCover.remove(),1050);
     },maxEnd+700);
-  },450);
+  },1000);
 }
 
 // ── 2027 (jednorazowy "wow" efekt: fajerwerki + napis 2027 + Happy New Year) ──
