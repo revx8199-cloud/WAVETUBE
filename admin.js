@@ -867,7 +867,7 @@ const FireworksFX=(()=>{
 
   function resize(){
     if(!canvas)return;
-    dpr=Math.min(window.devicePixelRatio||1,2);
+    dpr=Math.min(window.devicePixelRatio||1,1.5); // niższy cap niż 2 - mniej pikseli do rysowania co klatkę = mniej lagów
     W=window.innerWidth;H=window.innerHeight;
     canvas.width=W*dpr;canvas.height=H*dpr;
     ctx.setTransform(dpr,0,0,dpr,0,0);
@@ -963,8 +963,8 @@ const FireworksFX=(()=>{
   function explode(r){
     const shape=r.shape||'peony';
     playExplosionSound(r.spinShell||r.big||shape==='crackle');
-    const sizeMul=(r.big?1.9:(boostMode?1.4:1.15)); // ogólnie większe/grubsze iskry niż wcześniej - mają być WIDOCZNE
-    const mul=r.big?2.6:(boostMode?1.6:1);
+    const sizeMul=(r.big?1.7:(boostMode?1.25:1.05)); // większe iskry niż bazowo, ale bez przesady (ciężar = lagi)
+    const mul=r.big?1.8:(boostMode?1.2:0.85);
     const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
     const pal=r.palette;
     const add=(angle,s,opts)=>{
@@ -1043,11 +1043,10 @@ const FireworksFX=(()=>{
     lastTs=ts;
     ctx.clearRect(0,0,W,H);
 
-    if(active&&ts>=nextLaunchAt){
+    if(active&&ts>=nextLaunchAt&&particles.length<420){ // twardy limit - nie dokładamy nowych wybuchów gdy ekran już jest pełny iskier (to był drugi powód lagów)
       launchRocket();
-      if(Math.random()<(boostMode?0.75:0.5))setTimeout(launchRocket,120+Math.random()*220);
-      if(Math.random()<(boostMode?0.4:0.22))setTimeout(launchRocket,250+Math.random()*350);
-      nextLaunchAt=ts+(boostMode?200+Math.random()*350:400+Math.random()*700);
+      if(Math.random()<(boostMode?0.55:0.35))setTimeout(launchRocket,150+Math.random()*250);
+      nextLaunchAt=ts+(boostMode?300+Math.random()*450:650+Math.random()*950);
     }
 
     ctx.save();
@@ -1056,7 +1055,7 @@ const FireworksFX=(()=>{
     for(let i=rockets.length-1;i>=0;i--){
       const r=rockets[i];
       r.trail.push({x:r.x,y:r.y});
-      if(r.trail.length>8)r.trail.shift();
+      if(r.trail.length>5)r.trail.shift();
       r.vy+=GRAVITY*0.35*dt;
       r.y+=r.vy*dt;
       r.x+=Math.sin(r.y*0.02)*6*dt;
@@ -1067,10 +1066,10 @@ const FireworksFX=(()=>{
         ctx.fillStyle=`rgba(255,220,150,${a*0.7})`;
         ctx.beginPath();ctx.arc(p.x,p.y,2.4*a,0,Math.PI*2);ctx.fill();
       }
-      ctx.shadowBlur=14;ctx.shadowColor='#fff8e0';
+      ctx.fillStyle='rgba(255,248,224,.35)'; // tanie "halo" zamiast shadowBlur (ten zabijał FPS co klatkę)
+      ctx.beginPath();ctx.arc(r.x,r.y,6,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#fff8e0';
       ctx.beginPath();ctx.arc(r.x,r.y,3,0,Math.PI*2);ctx.fill();
-      ctx.shadowBlur=0;
 
       if(r.y<=r.targetY||r.vy>=0){
         explode(r);
@@ -1092,7 +1091,7 @@ const FireworksFX=(()=>{
         }
       }
       p.trail.push({x:p.x,y:p.y});
-      if(p.trail.length>6)p.trail.shift();
+      if(p.trail.length>4)p.trail.shift();
       p.vy+=GRAVITY*(p.gravityMul||1)*dt;
       p.vx*=(1-(p.drag!=null?p.drag:0.9)*dt);
       p.x+=p.vx*dt;
@@ -1106,10 +1105,13 @@ const FireworksFX=(()=>{
         ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.75,0,Math.PI*2);ctx.fill();
       }
       const flicker=p.glitter&&Math.random()<0.5?0:1;
-      ctx.shadowBlur=p.size*2.6;ctx.shadowColor=p.color;
+      if(flicker){
+        // tanie "halo" (większe, bledsze koło) zamiast shadowBlur - ten sam efekt świecenia, dużo mniej kosztu
+        ctx.fillStyle=hexToRgba(p.color,alpha*0.28);
+        ctx.beginPath();ctx.arc(p.x,p.y,p.size*2.1,0,Math.PI*2);ctx.fill();
+      }
       ctx.fillStyle=hexToRgba(p.color,alpha*flicker);
       ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
-      ctx.shadowBlur=0;
     }
     ctx.restore();
 
