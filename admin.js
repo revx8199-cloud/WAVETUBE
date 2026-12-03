@@ -1251,22 +1251,24 @@ function glassBreakSound(){
     const ctx=glassAudioCtx;
     if(ctx.state==='suspended')ctx.resume();
     const t0=ctx.currentTime;
-    const bufSize=ctx.sampleRate*.25;
+    // szum uderzenia - dłuższy, gładki ogon bez "dziury" przed brzdękiem (to ta dziura brzmiała jak drugi dźwięk)
+    const bufSize=ctx.sampleRate*.45;
     const buf=ctx.createBuffer(1,bufSize,ctx.sampleRate);
     const data=buf.getChannelData(0);
-    for(let i=0;i<bufSize;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/bufSize,2);
+    for(let i=0;i<bufSize;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/bufSize,1.3);
     const noise=ctx.createBufferSource();noise.buffer=buf;
-    const bp=ctx.createBiquadFilter();bp.type='highpass';bp.frequency.value=1800;
-    const ng=ctx.createGain();ng.gain.setValueAtTime(.5,t0);ng.gain.exponentialRampToValueAtTime(.001,t0+.25);
+    const bp=ctx.createBiquadFilter();bp.type='highpass';bp.frequency.value=1500;
+    const ng=ctx.createGain();ng.gain.setValueAtTime(.55,t0);ng.gain.exponentialRampToValueAtTime(.001,t0+.45);
     noise.connect(bp);bp.connect(ng);ng.connect(ctx.destination);
     noise.start(t0);
-    for(let i=0;i<7;i++){
-      const dt=t0+.03+Math.random()*.35;
+    // "brzdęk" kawałków szkła - skupiony w pierwszych ~100ms, pod szumem, żeby zlewał się w JEDEN trzask zamiast brzmieć jak osobny, drugi dźwięk
+    for(let i=0;i<9;i++){
+      const dt=t0+Math.random()*0.09;
       const osc=ctx.createOscillator();osc.type='sine';
       osc.frequency.value=1800+Math.random()*2600;
       const g=ctx.createGain();g.gain.setValueAtTime(0,dt);
-      g.gain.linearRampToValueAtTime(.12+Math.random()*.08,dt+.01);
-      g.gain.exponentialRampToValueAtTime(.001,dt+.25+Math.random()*.2);
+      g.gain.linearRampToValueAtTime(.09+Math.random()*.06,dt+.008);
+      g.gain.exponentialRampToValueAtTime(.001,dt+.3+Math.random()*.15);
       osc.connect(g);g.connect(ctx.destination);
       osc.start(dt);osc.stop(dt+.5);
     }
