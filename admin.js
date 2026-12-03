@@ -1193,8 +1193,9 @@ function shatterIntoShards(cx,cy,w,h,imgUrl){
   angles.sort((a,b)=>a-b);
   angles.push(angles[0]+Math.PI*2);
   const layer=document.createElement('div');
-  layer.style.cssText='position:fixed;inset:0;z-index:9995;pointer-events:none';
+  layer.style.cssText='position:fixed;inset:0;z-index:9995;pointer-events:none;perspective:1200px';
   document.body.appendChild(layer);
+  const maxDist=Math.hypot(w,h)/2;
   let maxEnd=0;
   for(let i=0;i<N;i++){
     const a1=angles[i],a2=angles[i+1];
@@ -1205,23 +1206,39 @@ function shatterIntoShards(cx,cy,w,h,imgUrl){
     const texture=imgUrl
       ?`background-image:url(${imgUrl});background-repeat:no-repeat;background-size:${w}px ${h}px;background-position:0 0;filter:brightness(1.03) saturate(1.05)`
       :`background:linear-gradient(${135+Math.random()*60}deg,rgba(255,255,255,.22),rgba(170,210,255,.08) 45%,rgba(255,255,255,.26))`;
-    shard.style.cssText=`position:fixed;inset:0;clip-path:polygon(${jcx}px ${jcy}px,${p1[0]}px ${p1[1]}px,${p2[0]}px ${p2[1]}px);${texture};box-shadow:inset 0 0 0 1.3px rgba(255,255,255,.65),2px 4px 10px rgba(0,0,0,.35);transform-origin:${centX}px ${centY}px;will-change:transform,opacity`;
+    shard.style.cssText=`position:fixed;inset:0;clip-path:polygon(${jcx}px ${jcy}px,${p1[0]}px ${p1[1]}px,${p2[0]}px ${p2[1]}px);${texture};box-shadow:inset 0 0 0 1.3px rgba(255,255,255,.65),2px 4px 10px rgba(0,0,0,.35);transform-origin:${centX}px ${centY}px;transform-style:preserve-3d;will-change:transform,opacity`;
     layer.appendChild(shard);
-    const amid=(a1+a2)/2,dxBase=Math.cos(amid),dyBase=Math.sin(amid);
+
+    // kawałki blisko uderzenia = małe i drobne (lecą szybko, kręcą się mocno),
+    // daleko od uderzenia = większe (spadają ciężej, wolniej się kręcą) - jak w realnym pęknięciu
     const dist=Math.hypot(centX-cx,centY-cy);
-    const push=90+Math.random()*140+dist*0.25;
-    const gravity=h*(1.1+Math.random()*0.9);
-    const dx=dxBase*push+(Math.random()-.5)*110;
-    const popDx=dxBase*push*0.55+(Math.random()-.5)*60,popDy=dyBase*push*0.4-40-Math.random()*40; // krótki "odskok" zanim grawitacja przejmie kontrolę
-    const dy=gravity+dyBase*push*0.15;
-    const rot=(Math.random()-.5)*300,rotPop=rot*0.25;
-    const dur=2800+Math.random()*1400,delay=dist*0.45+Math.random()*260;
-    shard.animate([
-      {transform:'translate(0px,0px) rotate(0deg) scale(1)',opacity:1,offset:0},
-      {transform:`translate(${popDx}px,${popDy}px) rotate(${rotPop}deg) scale(1)`,opacity:1,offset:.14},
-      {transform:`translate(${dx*0.6}px,${dy*0.35}px) rotate(${rot*0.55}deg) scale(.96)`,opacity:1,offset:.5},
-      {transform:`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.82)`,opacity:0,offset:1}
-    ],{duration:dur,delay,easing:'cubic-bezier(.45,0,.75,.65)',fill:'forwards'});
+    const sizeNorm=Math.min(dist/maxDist,1); // 0=mały odłamek przy uderzeniu, 1=duży kawał przy krawędzi
+    const velocityMul=1.5-sizeNorm*0.8;
+    const spinMul=1.6-sizeNorm*1.1;
+    const amid=(a1+a2)/2,dxBase=Math.cos(amid),dyBase=Math.sin(amid);
+    const dxTotal=(dxBase*(110+Math.random()*150)+(Math.random()-.5)*130)*velocityMul;
+    const dyTotal=(h*(0.9+Math.random()*0.7)+dyBase*40)*(1.25-sizeNorm*0.35); // większe kawałki = trochę wolniejszy, cięższy spadek
+    const popKick=(30+Math.random()*50)*velocityMul; // krótki odrzut przy wybuchu, zanim przejmie grawitacja
+    const rotZtotal=(Math.random()-.5)*360*spinMul;
+    const rotXtotal=(Math.random()-.5)*640*spinMul; // obrót w 3D - kawałek faktycznie fruwa, nie tylko płasko wiruje
+    const rotYtotal=(Math.random()-.5)*640*spinMul;
+    const dur=(2900+Math.random()*1500)*(1+sizeNorm*0.15);
+    const delay=dist*0.4+Math.random()*240;
+
+    const steps=8,frames=[];
+    for(let s=0;s<=steps;s++){
+      const t=s/steps;
+      const outEase=1-Math.pow(1-t,2.3); // szybki wystrzał, potem opór powietrza go wygasza
+      const fallEase=Math.pow(t,1.75); // przyspieszający spadek pod grawitacją
+      const pop=t<0.22?Math.sin(Math.min(t/0.22,1)*Math.PI)*popKick:0;
+      const x=dxTotal*outEase;
+      const y=dyTotal*fallEase-pop;
+      const rz=rotZtotal*t,rx=rotXtotal*t,ry=rotYtotal*t;
+      const scale=1-0.22*t;
+      const opacity=t<0.72?1:1-((t-0.72)/0.28);
+      frames.push({transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotateZ(${rz.toFixed(1)}deg) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg) scale(${scale.toFixed(3)})`,opacity:Math.max(0,opacity).toFixed(2),offset:t});
+    }
+    shard.animate(frames,{duration:dur,delay,easing:'linear',fill:'forwards'});
     maxEnd=Math.max(maxEnd,dur+delay);
   }
   setTimeout(()=>layer.remove(),maxEnd+150);
