@@ -1215,6 +1215,8 @@ function toggleAdminConsole(){
       }
     }
     document.getElementById('console-input').focus();
+  }else{
+    document.getElementById('console-suggest').style.display='none';
   }
 }
 
@@ -1450,13 +1452,87 @@ document.addEventListener('keydown',e=>{
 let consoleHistory=JSON.parse(localStorage.getItem('wt_console_history')||'[]');
 let consoleHistoryIdx=consoleHistory.length;
 
+const CONSOLE_COMMANDS=[
+  {usage:'disco',desc:'włącz/wyłącz tryb disco 🕺'},
+  {usage:'snow',desc:'padający śnieg ❄️'},
+  {usage:'matrix',desc:'deszcz znaków (Matrix) 💻'},
+  {usage:'earthquake',desc:'trzęsienie ekranu 🌍'},
+  {usage:'upsidedown',desc:'odwrócenie strony 🙃'},
+  {usage:'zoom',desc:'pulsowanie zoomu 🔍'},
+  {usage:'rainbow',desc:'cykl kolorów tęczy 🌈'},
+  {usage:'blur',desc:'rozmycie ekranu 🌫️'},
+  {usage:'spin',desc:'obracanie ekranu 🌀'},
+  {usage:'fireworks',desc:'ciągłe fajerwerki 🎆'},
+  {usage:'music relaks',desc:'włącz relaksującą muzykę 🎵'},
+  {usage:'music ny',desc:'włącz noworoczną piosenkę 🎆'},
+  {usage:'music off',desc:'wyłącz muzykę u wszystkich'},
+  {usage:'music link',desc:'pokaż link do muzyki'},
+  {usage:'confetti',desc:'jednorazowy wybuch konfetti 🎉'},
+  {usage:'shake',desc:'jednorazowe zatrzęsienie ekranem 💥'},
+  {usage:'hearts',desc:'jednorazowe serduszka 💕'},
+  {usage:'2027',desc:'fajerwerki + napis 2027 + Happy New Year'},
+  {usage:'rain',desc:'deszcz z wodą 🌧️'},
+  {usage:'flash',desc:'jednorazowy błysk ekranu ⚡'},
+  {usage:'say <tekst>',desc:'baner z tekstem u wszystkich 📢'},
+  {usage:'say off',desc:'ukryj baner u wszystkich'},
+  {usage:'ban <email> <godz>',desc:'zbanuj użytkownika (0=na zawsze)'},
+  {usage:'unban <email>',desc:'odbanuj użytkownika'},
+  {usage:'mute <email> <godz>',desc:'wycisz użytkownika (0=na zawsze)'},
+  {usage:'unmute <email>',desc:'cofnij wyciszenie'},
+  {usage:'vip <email>',desc:'nadaj status VIP'},
+  {usage:'unvip <email>',desc:'odbierz status VIP'},
+  {usage:'banbot <ip>',desc:'zbanuj IP bota'},
+  {usage:'unbanbot <ip>',desc:'odbanuj IP bota'},
+  {usage:'stats',desc:'statystyki appki'},
+  {usage:'announce <tekst>',desc:'wyślij ogłoszenie do wszystkich'},
+  {usage:'clear',desc:'wyczyść konsolę'},
+  {usage:'help',desc:'lista komend'}
+];
+
+function consoleFillValue(usage){
+  return usage.includes('<')?usage.split('<')[0].trim()+' ':usage+' ';
+}
+function updateConsoleSuggest(){
+  const inp=document.getElementById('console-input');
+  const box=document.getElementById('console-suggest');
+  const val=inp.value.toLowerCase();
+  if(!val.trim()){box.style.display='none';box.innerHTML='';return;}
+  const matches=CONSOLE_COMMANDS.filter(c=>c.usage.toLowerCase().startsWith(val));
+  if(!matches.length){box.style.display='none';box.innerHTML='';return;}
+  box.innerHTML=matches.map((c,i)=>`<div class="console-suggest-item" style="padding:7px 10px;cursor:pointer;font-size:12.5px;display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #1c1c1c" onmousedown="event.preventDefault();selectConsoleSuggest('${jsesc(c.usage)}')" onmouseover="this.style.background='#1a1a1a'" onmouseout="this.style.background='none'"><span style="color:#3ea6ff;white-space:nowrap">${esc(c.usage)}</span><span style="color:#777;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.desc)}</span></div>`).join('');
+  box.style.display='block';
+}
+function selectConsoleSuggest(usage){
+  const inp=document.getElementById('console-input');
+  inp.value=consoleFillValue(usage);
+  document.getElementById('console-suggest').style.display='none';
+  inp.focus();
+}
+
 document.addEventListener('DOMContentLoaded',()=>{
   scheduleNewYear2027Auto();
   initSidebarState();
   window.addEventListener('resize',()=>{if(!isMobileLayout())closeSidebarMobile();});
   const inp=document.getElementById('console-input');
+  if(inp)inp.addEventListener('input',updateConsoleSuggest);
+  if(inp)inp.addEventListener('blur',()=>{document.getElementById('console-suggest').style.display='none';});
   if(inp)inp.addEventListener('keydown',e=>{
+    if(e.key==='Tab'){
+      const box=document.getElementById('console-suggest');
+      if(box.style.display==='block'){
+        e.preventDefault();
+        const val=inp.value.toLowerCase();
+        const match=CONSOLE_COMMANDS.find(c=>c.usage.toLowerCase().startsWith(val));
+        if(match)selectConsoleSuggest(match.usage);
+      }
+      return;
+    }
+    if(e.key==='Escape'){
+      document.getElementById('console-suggest').style.display='none';
+      return;
+    }
     if(e.key==='Enter'){
+      document.getElementById('console-suggest').style.display='none';
       const val=inp.value;
       inp.value='';
       if(val.trim()){
