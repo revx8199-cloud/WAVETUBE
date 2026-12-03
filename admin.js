@@ -1175,8 +1175,19 @@ function rayToEdge(cx,cy,ang,w,h){
   if(dy>0)t=Math.min(t,(h-cy)/dy); else if(dy<0)t=Math.min(t,(0-cy)/dy);
   return[cx+dx*t,cy+dy*t];
 }
-function shatterIntoShards(cx,cy,w,h){
-  const N=32+Math.floor(Math.random()*10);
+// Doładowuje html2canvas tylko gdy ktoś faktycznie odpali "glass" - nie obciąża normalnego ładowania strony
+function loadHtml2Canvas(){
+  return new Promise((res,rej)=>{
+    if(window.html2canvas){res();return;}
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+    s.onload=()=>res();s.onerror=rej;
+    document.head.appendChild(s);
+  });
+}
+// Kawałki to NAPRAWDĘ wycięte fragmenty aktualnego wyglądu strony (zrzut ekranu), nie przezroczysta nakładka
+function shatterIntoShards(cx,cy,w,h,imgUrl){
+  const N=34+Math.floor(Math.random()*10);
   let angles=[];
   for(let i=0;i<N;i++)angles.push((i/N)*Math.PI*2+(Math.random()-.5)*(Math.PI*2/N)*0.7);
   angles.sort((a,b)=>a-b);
@@ -1184,24 +1195,36 @@ function shatterIntoShards(cx,cy,w,h){
   const layer=document.createElement('div');
   layer.style.cssText='position:fixed;inset:0;z-index:9995;pointer-events:none';
   document.body.appendChild(layer);
+  let maxEnd=0;
   for(let i=0;i<N;i++){
     const a1=angles[i],a2=angles[i+1];
     const p1=rayToEdge(cx,cy,a1,w,h),p2=rayToEdge(cx,cy,a2,w,h);
     const jcx=cx+(Math.random()-.5)*14,jcy=cy+(Math.random()-.5)*14;
+    const centX=(jcx+p1[0]+p2[0])/3,centY=(jcy+p1[1]+p2[1])/3; // środek kawałka - obraca się wokół SIEBIE, nie środka ekranu
     const shard=document.createElement('div');
-    shard.style.cssText=`position:fixed;inset:0;clip-path:polygon(${jcx}px ${jcy}px,${p1[0]}px ${p1[1]}px,${p2[0]}px ${p2[1]}px);background:linear-gradient(${135+Math.random()*60}deg,rgba(255,255,255,.22),rgba(170,210,255,.08) 45%,rgba(255,255,255,.26));box-shadow:inset 0 0 0 1.4px rgba(255,255,255,.55);will-change:transform,opacity`;
+    const texture=imgUrl
+      ?`background-image:url(${imgUrl});background-repeat:no-repeat;background-size:${w}px ${h}px;background-position:0 0;filter:brightness(1.03) saturate(1.05)`
+      :`background:linear-gradient(${135+Math.random()*60}deg,rgba(255,255,255,.22),rgba(170,210,255,.08) 45%,rgba(255,255,255,.26))`;
+    shard.style.cssText=`position:fixed;inset:0;clip-path:polygon(${jcx}px ${jcy}px,${p1[0]}px ${p1[1]}px,${p2[0]}px ${p2[1]}px);${texture};box-shadow:inset 0 0 0 1.3px rgba(255,255,255,.65),2px 4px 10px rgba(0,0,0,.35);transform-origin:${centX}px ${centY}px;will-change:transform,opacity`;
     layer.appendChild(shard);
     const amid=(a1+a2)/2,dxBase=Math.cos(amid),dyBase=Math.sin(amid);
-    const push=120+Math.random()*180,gravity=h*(0.55+Math.random()*0.65);
-    const dx=dxBase*push+(Math.random()-.5)*80,dy=dyBase*push*0.4+gravity;
-    const rot=(Math.random()-.5)*420,dur=800+Math.random()*700,delay=Math.random()*140;
+    const dist=Math.hypot(centX-cx,centY-cy);
+    const push=90+Math.random()*140+dist*0.25;
+    const gravity=h*(1.1+Math.random()*0.9);
+    const dx=dxBase*push+(Math.random()-.5)*110;
+    const popDx=dxBase*push*0.55+(Math.random()-.5)*60,popDy=dyBase*push*0.4-40-Math.random()*40; // krótki "odskok" zanim grawitacja przejmie kontrolę
+    const dy=gravity+dyBase*push*0.15;
+    const rot=(Math.random()-.5)*300,rotPop=rot*0.25;
+    const dur=2300+Math.random()*1300,delay=dist*0.4+Math.random()*220;
     shard.animate([
-      {transform:'translate(0px,0px) rotate(0deg) scale(1)',opacity:1},
-      {transform:`translate(${dx*0.4}px,${dy*0.25}px) rotate(${rot*0.4}deg) scale(.97)`,opacity:1,offset:.35},
-      {transform:`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.85)`,opacity:0}
-    ],{duration:dur,delay,easing:'cubic-bezier(.3,.1,.6,1)',fill:'forwards'});
+      {transform:'translate(0px,0px) rotate(0deg) scale(1)',opacity:1,offset:0},
+      {transform:`translate(${popDx}px,${popDy}px) rotate(${rotPop}deg) scale(1)`,opacity:1,offset:.14},
+      {transform:`translate(${dx*0.6}px,${dy*0.35}px) rotate(${rot*0.55}deg) scale(.96)`,opacity:1,offset:.5},
+      {transform:`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.82)`,opacity:0,offset:1}
+    ],{duration:dur,delay,easing:'cubic-bezier(.45,0,.75,.65)',fill:'forwards'});
+    maxEnd=Math.max(maxEnd,dur+delay);
   }
-  setTimeout(()=>layer.remove(),1700);
+  setTimeout(()=>layer.remove(),maxEnd+150);
 }
 let glassAudioCtx=null;
 function glassBreakSound(){
@@ -1231,13 +1254,26 @@ function glassBreakSound(){
     }
   }catch(e){}
 }
-function fireGlassShatter(){
+async function fireGlassShatter(){
   const w=window.innerWidth,h=window.innerHeight;
   const cx=w*(0.4+Math.random()*0.2),cy=h*(0.35+Math.random()*0.3);
+
+  // Najpierw zrzut ekranu aktualnej strony - TO ona stanie się szkłem, które pęka
+  let imgUrl=null;
+  try{
+    await loadHtml2Canvas();
+    const canvas=await window.html2canvas(document.body,{
+      backgroundColor:null,useCORS:true,allowTaint:false,logging:false,scale:1,
+      x:window.scrollX,y:window.scrollY,width:w,height:h,
+      windowWidth:w,windowHeight:h
+    });
+    imgUrl=canvas.toDataURL('image/png');
+  }catch(e){ imgUrl=null; } // bez zrzutu - spada do zwykłych szklanych kawałków, efekt wciąż działa
+
   const flash=document.createElement('div');
-  flash.style.cssText='position:fixed;inset:0;background:#fff;z-index:9997;pointer-events:none;opacity:0;animation:flashPulse .3s ease-out forwards';
+  flash.style.cssText='position:fixed;inset:0;background:#fff;z-index:9997;pointer-events:none;opacity:0;animation:flashPulse .35s ease-out forwards';
   document.body.appendChild(flash);
-  setTimeout(()=>flash.remove(),350);
+  setTimeout(()=>flash.remove(),400);
   document.body.classList.add('shake-effect');
   setTimeout(()=>document.body.classList.remove('shake-effect'),600);
   glassBreakSound();
@@ -1278,10 +1314,10 @@ function fireGlassShatter(){
   document.body.appendChild(svg);
 
   setTimeout(()=>{
-    svg.style.animation='glassCrackOut .15s ease-in forwards';
-    setTimeout(()=>svg.remove(),160);
-    shatterIntoShards(cx,cy,w,h);
-  },260);
+    svg.style.animation='glassCrackOut .2s ease-in forwards';
+    setTimeout(()=>svg.remove(),210);
+    shatterIntoShards(cx,cy,w,h,imgUrl);
+  },450);
 }
 
 // ── 2027 (jednorazowy "wow" efekt: fajerwerki + napis 2027 + Happy New Year) ──
