@@ -391,6 +391,7 @@ async function checkDiscoState(){
     if(data.last_burst==='shake')fireShake();
     if(data.last_burst==='hearts')fireHearts();
     if(data.last_burst==='flash')fireFlash();
+    if(data.last_burst==='glass')fireGlassShatter();
     if(data.last_burst==='newyear2027')fireNewYear2027();
   }
 }
@@ -1166,6 +1167,123 @@ function fireHearts(){
   }
 }
 
+// ── SZKŁO PĘKA I ROZLATUJE SIĘ (jednorazowy efekt) ──────────────────────
+function rayToEdge(cx,cy,ang,w,h){
+  const dx=Math.cos(ang),dy=Math.sin(ang);
+  let t=Infinity;
+  if(dx>0)t=Math.min(t,(w-cx)/dx); else if(dx<0)t=Math.min(t,(0-cx)/dx);
+  if(dy>0)t=Math.min(t,(h-cy)/dy); else if(dy<0)t=Math.min(t,(0-cy)/dy);
+  return[cx+dx*t,cy+dy*t];
+}
+function shatterIntoShards(cx,cy,w,h){
+  const N=32+Math.floor(Math.random()*10);
+  let angles=[];
+  for(let i=0;i<N;i++)angles.push((i/N)*Math.PI*2+(Math.random()-.5)*(Math.PI*2/N)*0.7);
+  angles.sort((a,b)=>a-b);
+  angles.push(angles[0]+Math.PI*2);
+  const layer=document.createElement('div');
+  layer.style.cssText='position:fixed;inset:0;z-index:9995;pointer-events:none';
+  document.body.appendChild(layer);
+  for(let i=0;i<N;i++){
+    const a1=angles[i],a2=angles[i+1];
+    const p1=rayToEdge(cx,cy,a1,w,h),p2=rayToEdge(cx,cy,a2,w,h);
+    const jcx=cx+(Math.random()-.5)*14,jcy=cy+(Math.random()-.5)*14;
+    const shard=document.createElement('div');
+    shard.style.cssText=`position:fixed;inset:0;clip-path:polygon(${jcx}px ${jcy}px,${p1[0]}px ${p1[1]}px,${p2[0]}px ${p2[1]}px);background:linear-gradient(${135+Math.random()*60}deg,rgba(255,255,255,.22),rgba(170,210,255,.08) 45%,rgba(255,255,255,.26));box-shadow:inset 0 0 0 1.4px rgba(255,255,255,.55);will-change:transform,opacity`;
+    layer.appendChild(shard);
+    const amid=(a1+a2)/2,dxBase=Math.cos(amid),dyBase=Math.sin(amid);
+    const push=120+Math.random()*180,gravity=h*(0.55+Math.random()*0.65);
+    const dx=dxBase*push+(Math.random()-.5)*80,dy=dyBase*push*0.4+gravity;
+    const rot=(Math.random()-.5)*420,dur=800+Math.random()*700,delay=Math.random()*140;
+    shard.animate([
+      {transform:'translate(0px,0px) rotate(0deg) scale(1)',opacity:1},
+      {transform:`translate(${dx*0.4}px,${dy*0.25}px) rotate(${rot*0.4}deg) scale(.97)`,opacity:1,offset:.35},
+      {transform:`translate(${dx}px,${dy}px) rotate(${rot}deg) scale(.85)`,opacity:0}
+    ],{duration:dur,delay,easing:'cubic-bezier(.3,.1,.6,1)',fill:'forwards'});
+  }
+  setTimeout(()=>layer.remove(),1700);
+}
+let glassAudioCtx=null;
+function glassBreakSound(){
+  try{
+    glassAudioCtx=glassAudioCtx||new(window.AudioContext||window.webkitAudioContext)();
+    const ctx=glassAudioCtx;
+    if(ctx.state==='suspended')ctx.resume();
+    const t0=ctx.currentTime;
+    const bufSize=ctx.sampleRate*.25;
+    const buf=ctx.createBuffer(1,bufSize,ctx.sampleRate);
+    const data=buf.getChannelData(0);
+    for(let i=0;i<bufSize;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/bufSize,2);
+    const noise=ctx.createBufferSource();noise.buffer=buf;
+    const bp=ctx.createBiquadFilter();bp.type='highpass';bp.frequency.value=1800;
+    const ng=ctx.createGain();ng.gain.setValueAtTime(.5,t0);ng.gain.exponentialRampToValueAtTime(.001,t0+.25);
+    noise.connect(bp);bp.connect(ng);ng.connect(ctx.destination);
+    noise.start(t0);
+    for(let i=0;i<7;i++){
+      const dt=t0+.03+Math.random()*.35;
+      const osc=ctx.createOscillator();osc.type='sine';
+      osc.frequency.value=1800+Math.random()*2600;
+      const g=ctx.createGain();g.gain.setValueAtTime(0,dt);
+      g.gain.linearRampToValueAtTime(.12+Math.random()*.08,dt+.01);
+      g.gain.exponentialRampToValueAtTime(.001,dt+.25+Math.random()*.2);
+      osc.connect(g);g.connect(ctx.destination);
+      osc.start(dt);osc.stop(dt+.5);
+    }
+  }catch(e){}
+}
+function fireGlassShatter(){
+  const w=window.innerWidth,h=window.innerHeight;
+  const cx=w*(0.4+Math.random()*0.2),cy=h*(0.35+Math.random()*0.3);
+  const flash=document.createElement('div');
+  flash.style.cssText='position:fixed;inset:0;background:#fff;z-index:9997;pointer-events:none;opacity:0;animation:flashPulse .3s ease-out forwards';
+  document.body.appendChild(flash);
+  setTimeout(()=>flash.remove(),350);
+  document.body.classList.add('shake-effect');
+  setTimeout(()=>document.body.classList.remove('shake-effect'),600);
+  glassBreakSound();
+
+  const NS='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('width',w);svg.setAttribute('height',h);
+  svg.style.cssText='position:fixed;inset:0;z-index:9996;pointer-events:none;animation:glassCrackIn .12s ease-out forwards';
+  const mkLine=(x1,y1,x2,y2,width,op)=>{
+    const l=document.createElementNS(NS,'line');
+    l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2);
+    l.setAttribute('stroke','rgba(255,255,255,.85)');l.setAttribute('stroke-width',width);
+    l.setAttribute('opacity',op);l.setAttribute('stroke-linecap','round');
+    return l;
+  };
+  const mainCracks=14+Math.floor(Math.random()*6);
+  for(let i=0;i<mainCracks;i++){
+    const ang=(i/mainCracks)*Math.PI*2+(Math.random()-.5)*.3;
+    const len=Math.max(w,h)*(0.7+Math.random()*0.6);
+    const midLen=len*(0.4+Math.random()*0.2);
+    const jagX=cx+Math.cos(ang)*midLen+(Math.random()-.5)*30;
+    const jagY=cy+Math.sin(ang)*midLen+(Math.random()-.5)*30;
+    svg.appendChild(mkLine(cx,cy,jagX,jagY,1.6,.9));
+    svg.appendChild(mkLine(jagX,jagY,cx+Math.cos(ang)*len,cy+Math.sin(ang)*len,1.1,.6));
+  }
+  for(let r=26;r<110;r+=28){
+    let d='';
+    const pts=10+Math.floor(Math.random()*4);
+    for(let i=0;i<=pts;i++){
+      const a=(i/pts)*Math.PI*2,rr=r+(Math.random()-.5)*10;
+      d+=(i===0?'M':'L')+(cx+Math.cos(a)*rr)+' '+(cy+Math.sin(a)*rr)+' ';
+    }
+    const path=document.createElementNS(NS,'path');
+    path.setAttribute('d',d+'Z');path.setAttribute('fill','none');
+    path.setAttribute('stroke','rgba(255,255,255,.55)');path.setAttribute('stroke-width','1');
+    svg.appendChild(path);
+  }
+  document.body.appendChild(svg);
+
+  setTimeout(()=>{
+    svg.style.animation='glassCrackOut .15s ease-in forwards';
+    setTimeout(()=>svg.remove(),160);
+    shatterIntoShards(cx,cy,w,h);
+  },260);
+}
+
 // ── 2027 (jednorazowy "wow" efekt: fajerwerki + napis 2027 + Happy New Year) ──
 let ny2027Playing=false;
 function fireNewYear2027(){
@@ -1300,6 +1418,10 @@ async function runConsoleCommand(raw){
     await fireGlobalBurst('shake');
     consoleLog('💥 Ekran zatrząsł się u wszystkich!');
   }
+  else if(base==='glass'){
+    await fireGlobalBurst('glass');
+    consoleLog('🪟 Szkło pęka u WSZYSTKICH...');
+  }
   else if(base==='hearts'){
     await fireGlobalBurst('hearts');
     consoleLog('💕 Serduszka wysłane do wszystkich!');
@@ -1346,6 +1468,7 @@ async function runConsoleCommand(raw){
     consoleLog('  confetti           - jednorazowy wybuch konfetti 🎉');
     consoleLog('  shake              - jednorazowe zatrzęsienie ekranem 💥');
     consoleLog('  hearts             - jednorazowe serduszka 💕');
+    consoleLog('  glass              - ekran pęka jak szyba i rozsypuje się 🪟💥');
     consoleLog('  2027               - WOW: fajerwerki + napis 2027 + Happy New Year (odpala się też SAM o 00:00 1.01.2027)');
     consoleLog('  rain               - deszcz z wodą, wł/wył dla wszystkich (nie da się jej usunąć, tylko przesunąć) 🌧️');
     consoleLog('  flash              - jednorazowy błysk ekranu ⚡');
@@ -1470,6 +1593,7 @@ const CONSOLE_COMMANDS=[
   {usage:'confetti',desc:'jednorazowy wybuch konfetti 🎉'},
   {usage:'shake',desc:'jednorazowe zatrzęsienie ekranem 💥'},
   {usage:'hearts',desc:'jednorazowe serduszka 💕'},
+  {usage:'glass',desc:'ekran pęka jak szyba i rozsypuje się 🪟💥'},
   {usage:'2027',desc:'fajerwerki + napis 2027 + Happy New Year'},
   {usage:'rain',desc:'deszcz z wodą 🌧️'},
   {usage:'flash',desc:'jednorazowy błysk ekranu ⚡'},
