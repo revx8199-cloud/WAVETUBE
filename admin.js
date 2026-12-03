@@ -1215,7 +1215,7 @@ function shatterIntoShards(cx,cy,w,h,imgUrl){
     const popDx=dxBase*push*0.55+(Math.random()-.5)*60,popDy=dyBase*push*0.4-40-Math.random()*40; // krótki "odskok" zanim grawitacja przejmie kontrolę
     const dy=gravity+dyBase*push*0.15;
     const rot=(Math.random()-.5)*300,rotPop=rot*0.25;
-    const dur=2300+Math.random()*1300,delay=dist*0.4+Math.random()*220;
+    const dur=2800+Math.random()*1400,delay=dist*0.45+Math.random()*260;
     shard.animate([
       {transform:'translate(0px,0px) rotate(0deg) scale(1)',opacity:1,offset:0},
       {transform:`translate(${popDx}px,${popDy}px) rotate(${rotPop}deg) scale(1)`,opacity:1,offset:.14},
@@ -1225,6 +1225,7 @@ function shatterIntoShards(cx,cy,w,h,imgUrl){
     maxEnd=Math.max(maxEnd,dur+delay);
   }
   setTimeout(()=>layer.remove(),maxEnd+150);
+  return maxEnd;
 }
 let glassAudioCtx=null;
 function glassBreakSound(){
@@ -1316,7 +1317,16 @@ async function fireGlassShatter(){
   setTimeout(()=>{
     svg.style.animation='glassCrackOut .2s ease-in forwards';
     setTimeout(()=>svg.remove(),210);
-    shatterIntoShards(cx,cy,w,h,imgUrl);
+    // czarny ekran pod kawałkami - jak odlecą, widać pustkę zamiast strony, aż strona "wraca"
+    const blackCover=document.createElement('div');
+    blackCover.style.cssText='position:fixed;inset:0;background:#000;z-index:9994;pointer-events:none;opacity:1';
+    document.body.appendChild(blackCover);
+    const maxEnd=shatterIntoShards(cx,cy,w,h,imgUrl);
+    setTimeout(()=>{
+      blackCover.style.transition='opacity 1s ease';
+      blackCover.style.opacity='0';
+      setTimeout(()=>blackCover.remove(),1050);
+    },maxEnd+700);
   },450);
 }
 
