@@ -873,12 +873,15 @@ const FireworksFX=(()=>{
     ctx.setTransform(dpr,0,0,dpr,0,0);
   }
 
-  function hexToRgba(hex,a){
+  // parsuje hex RAZ i cachuje "r,g,b" - stara wersja robiła to przy KAŻDYM rysowaniu (setki razy/klatkę) i to głównie lagowało
+  const rgbCache={};
+  function hexToRgbCached(hex){
+    if(rgbCache[hex])return rgbCache[hex];
     const h=hex.replace('#','');
     const r=parseInt(h.length===3?h[0]+h[0]:h.substring(0,2),16);
     const g=parseInt(h.length===3?h[1]+h[1]:h.substring(2,4),16);
     const b=parseInt(h.length===3?h[2]+h[2]:h.substring(4,6),16);
-    return`rgba(${r},${g},${b},${a})`;
+    return rgbCache[hex]=`${r},${g},${b}`;
   }
 
   function ensureAudio(){
@@ -968,9 +971,10 @@ const FireworksFX=(()=>{
     const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
     const pal=r.palette;
     const add=(angle,s,opts)=>{
+      const color=pal[Math.floor(Math.random()*pal.length)];
       particles.push(Object.assign({
         x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s,
-        color:pal[Math.floor(Math.random()*pal.length)],
+        color,rgb:hexToRgbCached(color),
         life:0,maxLife:(r.big?1.5:1)+Math.random()*0.8,trail:[],
         size:(2.2+Math.random()*2.2)*sizeMul,glitter:Math.random()<0.3,
         gravityMul:1,drag:0.9,crackle:false
@@ -986,7 +990,8 @@ const FireworksFX=(()=>{
       for(let i=0;i<count;i++){
         const a=(Math.PI*2*i)/count;
         add(a,speedBase*0.55);
-        particles.push({x:r.x,y:r.y,vx:Math.cos(a)*speedBase*1.15,vy:Math.sin(a)*speedBase*1.15,color:pal2[Math.floor(Math.random()*pal2.length)],life:0,maxLife:(r.big?1.4:1)+Math.random()*0.7,trail:[],size:(2+Math.random()*2)*sizeMul,glitter:Math.random()<0.3,gravityMul:1,drag:0.9});
+        const c2=pal2[Math.floor(Math.random()*pal2.length)];
+        particles.push({x:r.x,y:r.y,vx:Math.cos(a)*speedBase*1.15,vy:Math.sin(a)*speedBase*1.15,color:c2,rgb:hexToRgbCached(c2),life:0,maxLife:(r.big?1.4:1)+Math.random()*0.7,trail:[],size:(2+Math.random()*2)*sizeMul,glitter:Math.random()<0.3,gravityMul:1,drag:0.9});
       }
     }else if(shape==='willow'){
       const count=Math.floor((70+Math.random()*40)*mul);
@@ -1031,7 +1036,7 @@ const FireworksFX=(()=>{
         for(let i=0;i<28;i++){
           const angle=Math.random()*Math.PI*2;
           const s=45+Math.random()*45;
-          particles.push({x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s-30,color:'#fff',life:0,maxLife:0.5+Math.random()*0.4,trail:[],size:1.6*sizeMul,glitter:true,gravityMul:1,drag:0.9});
+          particles.push({x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s-30,color:'#fff',rgb:'255,255,255',life:0,maxLife:0.5+Math.random()*0.4,trail:[],size:1.6*sizeMul,glitter:true,gravityMul:1,drag:0.9});
         }
       },250);
     }
@@ -1043,7 +1048,7 @@ const FireworksFX=(()=>{
     lastTs=ts;
     ctx.clearRect(0,0,W,H);
 
-    if(active&&ts>=nextLaunchAt&&particles.length<420){ // twardy limit - nie dokładamy nowych wybuchów gdy ekran już jest pełny iskier (to był drugi powód lagów)
+    if(active&&ts>=nextLaunchAt&&particles.length<320){ // twardy limit - nie dokładamy nowych wybuchów gdy ekran już jest pełny iskier
       launchRocket();
       if(Math.random()<(boostMode?0.55:0.35))setTimeout(launchRocket,150+Math.random()*250);
       nextLaunchAt=ts+(boostMode?300+Math.random()*450:650+Math.random()*950);
@@ -1087,7 +1092,7 @@ const FireworksFX=(()=>{
         p.popped=true;
         for(let k=0;k<5;k++){
           const a=Math.random()*Math.PI*2,s=25+Math.random()*35;
-          particles.push({x:p.x,y:p.y,vx:p.vx*0.3+Math.cos(a)*s,vy:p.vy*0.3+Math.sin(a)*s,color:p.color,life:0,maxLife:0.35+Math.random()*0.3,trail:[],size:p.size*0.7,glitter:true,gravityMul:1,drag:0.9});
+          particles.push({x:p.x,y:p.y,vx:p.vx*0.3+Math.cos(a)*s,vy:p.vy*0.3+Math.sin(a)*s,color:p.color,rgb:p.rgb,life:0,maxLife:0.35+Math.random()*0.3,trail:[],size:p.size*0.7,glitter:true,gravityMul:1,drag:0.9});
         }
       }
       p.trail.push({x:p.x,y:p.y});
@@ -1098,19 +1103,26 @@ const FireworksFX=(()=>{
       p.y+=p.vy*dt;
 
       const alpha=1-lt;
-      for(let k=0;k<p.trail.length;k++){
-        const tp=p.trail[k];
-        const a2=((k+1)/p.trail.length)*alpha*0.55;
-        ctx.fillStyle=hexToRgba(p.color,a2);
-        ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.75,0,Math.PI*2);ctx.fill();
+      const lowQ=particles.length>180; // mniej szczegółów gdy jest tłoczno na ekranie - zamiast lagować wszystkim naraz
+      if(!lowQ){
+        for(let k=0;k<p.trail.length;k++){
+          const tp=p.trail[k];
+          const a2=((k+1)/p.trail.length)*alpha*0.55;
+          ctx.fillStyle=`rgba(${p.rgb},${a2})`;
+          ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.75,0,Math.PI*2);ctx.fill();
+        }
+      }else if(p.trail.length){
+        const tp=p.trail[p.trail.length-1]; // w trybie oszczędnym tylko jeden punkt smugi zamiast 4
+        ctx.fillStyle=`rgba(${p.rgb},${alpha*0.3})`;
+        ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.7,0,Math.PI*2);ctx.fill();
       }
       const flicker=p.glitter&&Math.random()<0.5?0:1;
-      if(flicker){
+      if(flicker&&!lowQ){
         // tanie "halo" (większe, bledsze koło) zamiast shadowBlur - ten sam efekt świecenia, dużo mniej kosztu
-        ctx.fillStyle=hexToRgba(p.color,alpha*0.28);
+        ctx.fillStyle=`rgba(${p.rgb},${alpha*0.28})`;
         ctx.beginPath();ctx.arc(p.x,p.y,p.size*2.1,0,Math.PI*2);ctx.fill();
       }
-      ctx.fillStyle=hexToRgba(p.color,alpha*flicker);
+      ctx.fillStyle=`rgba(${p.rgb},${alpha*flicker})`;
       ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
     }
     ctx.restore();
