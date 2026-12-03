@@ -847,8 +847,15 @@ const FireworksFX=(()=>{
     ['#a55eea','#d3a5ff','#ffe0ff'],
     ['#ff6b81','#ff9ff3','#ffe6f0'],
     ['#00ffff','#7afcff','#ffffff'],
-    ['#ffdd59','#ffe58f','#fff6d5']
+    ['#ffdd59','#ffe58f','#fff6d5'],
+    ['#ff0066','#ff5fa2','#ffd1e6'],
+    ['#00ff9d','#5effc4','#d4ffe9'],
+    ['#ff3d00','#ff8a00','#ffe066'],
+    ['#7b2ff7','#f107a3','#ffea00'],
+    ['#ffffff','#e0f7ff','#9ad7ff'],
+    ['#ff0040','#ffffff','#1e90ff']
   ];
+  const SHAPE_TYPES=['peony','ring','willow','chrysanthemum','crackle','heart','palm','doublering'];
 
   function ensureCanvas(){
     if(canvas)return;
@@ -944,33 +951,87 @@ const FireworksFX=(()=>{
   function launchRocket(){
     playLaunchSound();
     const x=W*0.1+Math.random()*W*0.8;
-    const targetY=H*0.12+Math.random()*H*0.35;
-    const palette=PALETTES[Math.floor(Math.random()*PALETTES.length)];
-    const big=boostMode&&Math.random()<0.4;
-    rockets.push({x,y:H+10,targetY,vy:-(520+Math.random()*160),trail:[],palette,spinShell:Math.random()<(boostMode?0.4:0.25),big});
+    const targetY=H*0.1+Math.random()*H*0.35;
+    // czasem dwukolorowa mieszanka dwóch palet - bardziej żywy, różnorodny wybuch
+    let palette=PALETTES[Math.floor(Math.random()*PALETTES.length)];
+    if(Math.random()<0.35)palette=[...palette,...PALETTES[Math.floor(Math.random()*PALETTES.length)]];
+    const big=Math.random()<(boostMode?0.45:0.22);
+    const shape=SHAPE_TYPES[Math.floor(Math.random()*SHAPE_TYPES.length)];
+    rockets.push({x,y:H+10,targetY,vy:-(560+Math.random()*180),trail:[],palette,spinShell:Math.random()<(boostMode?0.4:0.28),big,shape});
   }
 
   function explode(r){
-    playExplosionSound(r.spinShell||r.big);
+    const shape=r.shape||'peony';
+    playExplosionSound(r.spinShell||r.big||shape==='crackle');
+    const sizeMul=(r.big?1.9:(boostMode?1.4:1.15)); // ogólnie większe/grubsze iskry niż wcześniej - mają być WIDOCZNE
     const mul=r.big?2.6:(boostMode?1.6:1);
-    const count=Math.floor((60+Math.floor(Math.random()*50))*mul);
-    const speed=(90+Math.random()*90)*(r.big?1.5:(boostMode?1.2:1));
-    for(let i=0;i<count;i++){
-      const angle=(Math.PI*2*i)/count+Math.random()*0.15;
-      const s=speed*(0.6+Math.random()*0.5);
-      particles.push({
+    const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
+    const pal=r.palette;
+    const add=(angle,s,opts)=>{
+      particles.push(Object.assign({
         x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s,
-        color:r.palette[Math.floor(Math.random()*r.palette.length)],
+        color:pal[Math.floor(Math.random()*pal.length)],
         life:0,maxLife:(r.big?1.5:1)+Math.random()*0.8,trail:[],
-        size:(1.4+Math.random()*1.6)*(r.big?1.8:(boostMode?1.3:1)),glitter:Math.random()<0.3
-      });
+        size:(2.2+Math.random()*2.2)*sizeMul,glitter:Math.random()<0.3,
+        gravityMul:1,drag:0.9,crackle:false
+      },opts||{}));
+    };
+
+    if(shape==='ring'){
+      const count=Math.floor((55+Math.random()*25)*mul);
+      for(let i=0;i<count;i++)add((Math.PI*2*i)/count,speedBase*(0.92+Math.random()*0.12));
+    }else if(shape==='doublering'){
+      const pal2=PALETTES[Math.floor(Math.random()*PALETTES.length)];
+      const count=Math.floor((34+Math.random()*16)*mul);
+      for(let i=0;i<count;i++){
+        const a=(Math.PI*2*i)/count;
+        add(a,speedBase*0.55);
+        particles.push({x:r.x,y:r.y,vx:Math.cos(a)*speedBase*1.15,vy:Math.sin(a)*speedBase*1.15,color:pal2[Math.floor(Math.random()*pal2.length)],life:0,maxLife:(r.big?1.4:1)+Math.random()*0.7,trail:[],size:(2+Math.random()*2)*sizeMul,glitter:Math.random()<0.3,gravityMul:1,drag:0.9});
+      }
+    }else if(shape==='willow'){
+      const count=Math.floor((70+Math.random()*40)*mul);
+      for(let i=0;i<count;i++){
+        const a=(Math.PI*2*i)/count+Math.random()*0.2;
+        add(a,speedBase*(0.45+Math.random()*0.35),{gravityMul:2.3,drag:0.55,maxLife:(r.big?2.3:1.7)+Math.random()*0.7,size:(1.6+Math.random()*1.6)*sizeMul});
+      }
+    }else if(shape==='chrysanthemum'){
+      const count=Math.floor((85+Math.random()*45)*mul);
+      for(let i=0;i<count;i++){
+        const a=(Math.PI*2*i)/count+Math.random()*0.1;
+        add(a,speedBase*(0.7+Math.random()*0.55),{maxLife:(r.big?1.9:1.4)+Math.random()*0.7});
+      }
+    }else if(shape==='crackle'){
+      const count=Math.floor((55+Math.random()*30)*mul);
+      for(let i=0;i<count;i++){
+        const a=(Math.PI*2*i)/count+Math.random()*0.3;
+        add(a,speedBase*(0.5+Math.random()*0.7),{crackle:true,maxLife:0.65+Math.random()*0.55});
+      }
+    }else if(shape==='heart'){
+      const count=Math.floor((60+Math.random()*25)*mul);
+      for(let i=0;i<count;i++){
+        const t=(i/count)*Math.PI*2;
+        const hx=16*Math.pow(Math.sin(t),3);
+        const hy=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
+        const a=Math.atan2(hy,hx),mag=Math.min(Math.hypot(hx,hy)/17,1.3);
+        add(a,speedBase*(0.45+mag*0.55));
+      }
+    }else if(shape==='palm'){
+      const count=Math.floor((22+Math.random()*12)*mul);
+      for(let i=0;i<count;i++){
+        const a=-Math.PI/2+(Math.random()-.5)*Math.PI*1.35;
+        add(a,speedBase*(1.15+Math.random()*0.6),{gravityMul:1.6,drag:0.78,maxLife:(r.big?1.9:1.4)+Math.random()*0.6,size:(3+Math.random()*2.4)*sizeMul});
+      }
+    }else{ // peony
+      const count=Math.floor((65+Math.random()*50)*mul);
+      for(let i=0;i<count;i++)add((Math.PI*2*i)/count+Math.random()*0.15,speedBase*(0.6+Math.random()*0.5));
     }
+
     if(r.spinShell){
       setTimeout(()=>{
-        for(let i=0;i<24;i++){
+        for(let i=0;i<28;i++){
           const angle=Math.random()*Math.PI*2;
-          const s=40+Math.random()*40;
-          particles.push({x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s-30,color:'#fff',life:0,maxLife:0.5+Math.random()*0.4,trail:[],size:1,glitter:true});
+          const s=45+Math.random()*45;
+          particles.push({x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s-30,color:'#fff',life:0,maxLife:0.5+Math.random()*0.4,trail:[],size:1.6*sizeMul,glitter:true,gravityMul:1,drag:0.9});
         }
       },250);
     }
@@ -984,14 +1045,18 @@ const FireworksFX=(()=>{
 
     if(active&&ts>=nextLaunchAt){
       launchRocket();
-      if(Math.random()<(boostMode?0.65:0.3))setTimeout(launchRocket,150+Math.random()*250);
-      nextLaunchAt=ts+(boostMode?250+Math.random()*450:700+Math.random()*1200);
+      if(Math.random()<(boostMode?0.75:0.5))setTimeout(launchRocket,120+Math.random()*220);
+      if(Math.random()<(boostMode?0.4:0.22))setTimeout(launchRocket,250+Math.random()*350);
+      nextLaunchAt=ts+(boostMode?200+Math.random()*350:400+Math.random()*700);
     }
+
+    ctx.save();
+    ctx.globalCompositeOperation='lighter'; // kolory nakładają się na siebie i rozjaśniają jak prawdziwe światło, zamiast płasko się zasłaniać
 
     for(let i=rockets.length-1;i>=0;i--){
       const r=rockets[i];
       r.trail.push({x:r.x,y:r.y});
-      if(r.trail.length>6)r.trail.shift();
+      if(r.trail.length>8)r.trail.shift();
       r.vy+=GRAVITY*0.35*dt;
       r.y+=r.vy*dt;
       r.x+=Math.sin(r.y*0.02)*6*dt;
@@ -999,11 +1064,13 @@ const FireworksFX=(()=>{
       for(let t=0;t<r.trail.length;t++){
         const p=r.trail[t];
         const a=(t+1)/r.trail.length;
-        ctx.fillStyle=`rgba(255,220,150,${a*0.6})`;
-        ctx.beginPath();ctx.arc(p.x,p.y,1.6*a,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=`rgba(255,220,150,${a*0.7})`;
+        ctx.beginPath();ctx.arc(p.x,p.y,2.4*a,0,Math.PI*2);ctx.fill();
       }
+      ctx.shadowBlur=14;ctx.shadowColor='#fff8e0';
       ctx.fillStyle='#fff8e0';
-      ctx.beginPath();ctx.arc(r.x,r.y,2.2,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(r.x,r.y,3,0,Math.PI*2);ctx.fill();
+      ctx.shadowBlur=0;
 
       if(r.y<=r.targetY||r.vy>=0){
         explode(r);
@@ -1016,24 +1083,35 @@ const FireworksFX=(()=>{
       p.life+=dt;
       const lt=p.life/p.maxLife;
       if(lt>=1){particles.splice(i,1);continue;}
+      // "crackle" - iskry czasem pękają jeszcze raz w locie, jak prawdziwy fajerwerk strzelający
+      if(p.crackle&&!p.popped&&lt>0.35+Math.random()*0.3){
+        p.popped=true;
+        for(let k=0;k<5;k++){
+          const a=Math.random()*Math.PI*2,s=25+Math.random()*35;
+          particles.push({x:p.x,y:p.y,vx:p.vx*0.3+Math.cos(a)*s,vy:p.vy*0.3+Math.sin(a)*s,color:p.color,life:0,maxLife:0.35+Math.random()*0.3,trail:[],size:p.size*0.7,glitter:true,gravityMul:1,drag:0.9});
+        }
+      }
       p.trail.push({x:p.x,y:p.y});
-      if(p.trail.length>5)p.trail.shift();
-      p.vy+=GRAVITY*dt;
-      p.vx*=(1-0.9*dt);
+      if(p.trail.length>6)p.trail.shift();
+      p.vy+=GRAVITY*(p.gravityMul||1)*dt;
+      p.vx*=(1-(p.drag!=null?p.drag:0.9)*dt);
       p.x+=p.vx*dt;
       p.y+=p.vy*dt;
 
       const alpha=1-lt;
       for(let k=0;k<p.trail.length;k++){
         const tp=p.trail[k];
-        const a2=((k+1)/p.trail.length)*alpha*0.5;
+        const a2=((k+1)/p.trail.length)*alpha*0.55;
         ctx.fillStyle=hexToRgba(p.color,a2);
-        ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.7,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.75,0,Math.PI*2);ctx.fill();
       }
       const flicker=p.glitter&&Math.random()<0.5?0:1;
+      ctx.shadowBlur=p.size*2.6;ctx.shadowColor=p.color;
       ctx.fillStyle=hexToRgba(p.color,alpha*flicker);
       ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
+      ctx.shadowBlur=0;
     }
+    ctx.restore();
 
     if(active||rockets.length||particles.length){
       rafId=requestAnimationFrame(tick);
@@ -1276,7 +1354,13 @@ function glassBreakSound(){
 }
 let glassShatterPlaying=false;
 async function fireGlassShatter(){
-  if(glassShatterPlaying)return; // efekt trwa ~7s - nie nakładamy drugiego na pierwszy (stąd "podwójny dźwięk")
+  if(glassShatterPlaying)return; // efekt trwa ~7s - nie nakładamy drugiego na pierwszy w TEJ karcie
+  // blokada MIĘDZY kartami tej samej przeglądarki (localStorage, bo zwykła zmienna JS nie jest współdzielona między kartami) -
+  // bez tego 2 otwarte karty tej samej strony odbierają ten sam globalny efekt i grają dźwięk osobno, z przesunięciem = "drugi dźwięk zaraz po pierwszym"
+  const LOCK_KEY='wt_glass_lock',now=Date.now();
+  const lockVal=parseInt(localStorage.getItem(LOCK_KEY)||'0',10);
+  if(now-lockVal<8000)return; // inna karta na tym urządzeniu już to odpala
+  localStorage.setItem(LOCK_KEY,String(now));
   glassShatterPlaying=true;
   const w=window.innerWidth,h=window.innerHeight;
   const cx=w*(0.4+Math.random()*0.2),cy=h*(0.35+Math.random()*0.3);
