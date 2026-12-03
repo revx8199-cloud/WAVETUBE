@@ -1272,7 +1272,10 @@ function glassBreakSound(){
     }
   }catch(e){}
 }
+let glassShatterPlaying=false;
 async function fireGlassShatter(){
+  if(glassShatterPlaying)return; // efekt trwa ~7s - nie nakładamy drugiego na pierwszy (stąd "podwójny dźwięk")
+  glassShatterPlaying=true;
   const w=window.innerWidth,h=window.innerHeight;
   const cx=w*(0.4+Math.random()*0.2),cy=h*(0.35+Math.random()*0.3);
 
@@ -1389,7 +1392,7 @@ async function fireGlassShatter(){
     setTimeout(()=>{
       blackCover.style.transition='opacity 1s ease';
       blackCover.style.opacity='0';
-      setTimeout(()=>blackCover.remove(),1050);
+      setTimeout(()=>{blackCover.remove();glassShatterPlaying=false;},1050);
     },maxEnd+700);
   },1000);
 }
