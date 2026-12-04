@@ -1032,8 +1032,14 @@ const FireworksFX=(()=>{
     const mul=r.big?2.2:(boostMode?1.5:1.1);
     const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
     const pal=r.palette;
-    // krótki jasny rozbłysk w momencie wybuchu - daje efektowi realny "pop" światła, nie tylko rozlatujące się iskry
-    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,.97],life:0,maxLife:(r.big?0.32:0.22),size:(r.big?30:20)*sizeMul,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
+    // Prawdziwy rozbłysk wybuchu - TRZY warstwy światła zamiast jednej kropki:
+    // 1) bardzo mały i bardzo jasny "pop" rdzenia (jak flesz) - gaśnie błyskawicznie
+    // 2) średnia, kolorowa kula światła (w barwie fajerwerku) - rośnie i gaśnie trochę wolniej
+    // 3) duża, słaba, biała poświata otoczenia - symuluje światło rozpraszające się w niebie/dymie, znika najwolniej
+    const flashColor=hexToRgbF(pal[0]);
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,.98],life:0,maxLife:(r.big?0.16:0.12),size:(r.big?18:12)*sizeMul,sizeStart:0.5,fadePow:3,flashAlpha:1,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:flashColor,life:0,maxLife:(r.big?0.42:0.32),size:(r.big?62:40)*sizeMul,sizeStart:0.25,fadePow:1.6,flashAlpha:0.95,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,1],life:0,maxLife:(r.big?0.75:0.55),size:(r.big?125:85)*sizeMul,sizeStart:0.15,fadePow:1.1,flashAlpha:0.22,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
     const add=(angle,s,opts)=>{
       const color=pal[Math.floor(Math.random()*pal.length)];
       particles.push(Object.assign({
@@ -1181,9 +1187,10 @@ const FireworksFX=(()=>{
     }
     for(const p of particles){
       const lt=p.life/p.maxLife;
-      if(p.flash){ // rozbłysk wybuchu - szybko gaśnie, bardzo jasny, bez bloomu (sam jest bloomem)
-        const a=(1-lt)*(1-lt);
-        if(a>0.02)push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a*0.9,p.size*(0.6+lt*0.6));
+      if(p.flash){ // rozbłysk wybuchu - rośnie i gaśnie własnym tempem (patrz 3 warstwy w explode())
+        const a=Math.pow(1-lt,p.fadePow||2)*(p.flashAlpha||0.9);
+        const sz=p.size*((p.sizeStart||0.5)+(1-(p.sizeStart||0.5))*lt);
+        if(a>0.015)push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a,sz);
         continue;
       }
       const alpha=1-lt*lt; // wolniej gaśnie na początku (lt^2) - dłużej jasne, nie przygasza od razu liniowo
