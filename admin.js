@@ -1037,9 +1037,10 @@ const FireworksFX=(()=>{
     // 2) średnia, kolorowa kula światła (w barwie fajerwerku) - rośnie i gaśnie trochę wolniej
     // 3) duża, słaba, biała poświata otoczenia - symuluje światło rozpraszające się w niebie/dymie, znika najwolniej
     const flashColor=hexToRgbF(pal[0]);
-    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,.98],life:0,maxLife:(r.big?0.16:0.12),size:(r.big?18:12)*sizeMul,sizeStart:0.5,fadePow:3,flashAlpha:1,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
-    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:flashColor,life:0,maxLife:(r.big?0.42:0.32),size:(r.big?62:40)*sizeMul,sizeStart:0.25,fadePow:1.6,flashAlpha:0.95,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
-    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,1],life:0,maxLife:(r.big?0.75:0.55),size:(r.big?125:85)*sizeMul,sizeStart:0.15,fadePow:1.1,flashAlpha:0.22,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
+    const intensity=0.8+Math.random()*0.5; // losowa moc wybuchu (0.8-1.3x) - każdy wybuch inny, nie kopia tego samego
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,.98],life:0,maxLife:(r.big?0.16:0.12),size:(r.big?18:12)*sizeMul*intensity,sizeStart:0.5,fadePow:3,flashAlpha:Math.min(1,1*intensity),glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:flashColor,life:0,maxLife:(r.big?0.42:0.32),size:(r.big?62:40)*sizeMul*intensity,sizeStart:0.25,fadePow:1.6,flashAlpha:Math.min(1,0.95*intensity),glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,1],life:0,maxLife:(r.big?0.75:0.55),size:(r.big?125:85)*sizeMul*intensity,sizeStart:0.15,fadePow:1.1,flashAlpha:Math.min(1,0.22*intensity),glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
     const add=(angle,s,opts)=>{
       const color=pal[Math.floor(Math.random()*pal.length)];
       particles.push(Object.assign({
@@ -1119,9 +1120,9 @@ const FireworksFX=(()=>{
 
     if(active&&ts>=nextLaunchAt&&particles.length<1200){
       launchRocket();
-      if(Math.random()<(boostMode?0.65:0.5))setTimeout(launchRocket,120+Math.random()*200);
-      if(Math.random()<(boostMode?0.3:0.18))setTimeout(launchRocket,250+Math.random()*300);
-      nextLaunchAt=ts+(boostMode?180+Math.random()*300:380+Math.random()*550);
+      if(Math.random()<(boostMode?0.7:0.58))setTimeout(launchRocket,110+Math.random()*180);
+      if(Math.random()<(boostMode?0.35:0.24))setTimeout(launchRocket,230+Math.random()*280);
+      nextLaunchAt=ts+(boostMode?140+Math.random()*250:300+Math.random()*420);
     }
 
     for(let i=rockets.length-1;i>=0;i--){
