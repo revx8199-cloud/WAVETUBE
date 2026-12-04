@@ -1022,7 +1022,7 @@ const FireworksFX=(()=>{
     if(Math.random()<0.35)palette=[...palette,...PALETTES[Math.floor(Math.random()*PALETTES.length)]];
     const big=Math.random()<(boostMode?0.45:0.22);
     const shape=SHAPE_TYPES[Math.floor(Math.random()*SHAPE_TYPES.length)];
-    rockets.push({x,y:H+10,targetY,vy:-(560+Math.random()*180),palette,spinShell:Math.random()<(boostMode?0.4:0.28),big,shape});
+    rockets.push({x,y:H+10,targetY,vy:-(560+Math.random()*180),trail:[],palette,spinShell:Math.random()<(boostMode?0.4:0.28),big,shape});
   }
 
   function explode(r){
@@ -1032,6 +1032,8 @@ const FireworksFX=(()=>{
     const mul=r.big?2.2:(boostMode?1.5:1.1);
     const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
     const pal=r.palette;
+    // krótki jasny rozbłysk w momencie wybuchu - daje efektowi realny "pop" światła, nie tylko rozlatujące się iskry
+    particles.push({x:r.x,y:r.y,vx:0,vy:0,rgbF:[1,1,.97],life:0,maxLife:(r.big?0.32:0.22),size:(r.big?30:20)*sizeMul,glitter:false,twinkle:0,gravityMul:0,drag:0.9,flash:true});
     const add=(angle,s,opts)=>{
       const color=pal[Math.floor(Math.random()*pal.length)];
       particles.push(Object.assign({
@@ -1039,6 +1041,7 @@ const FireworksFX=(()=>{
         rgbF:hexToRgbF(color),
         life:0,maxLife:(r.big?1.5:1)+Math.random()*0.8,
         size:(2.6+Math.random()*2.6)*sizeMul,glitter:Math.random()<0.3,
+        twinkle:Math.random()*Math.PI*2,
         gravityMul:1,drag:0.9,crackle:false
       },opts||{}));
     };
@@ -1116,6 +1119,8 @@ const FireworksFX=(()=>{
 
     for(let i=rockets.length-1;i>=0;i--){
       const r=rockets[i];
+      r.trail.push(r.x,r.y);
+      if(r.trail.length>10)r.trail.splice(0,2); // max 5 punktów smugi (x,y pary)
       r.vy+=GRAVITY*0.35*dt;
       r.y+=r.vy*dt;
       r.x+=Math.sin(r.y*0.02)*6*dt;
@@ -1164,16 +1169,30 @@ const FireworksFX=(()=>{
       idx++;
     };
     for(const r of rockets){
-      push(r.x,r.y,1,.93,.8,.5,10); // ciepła poświata rakiety w locie
+      // smuga za rakietą (kilka punktów po śladzie lotu, gasnące do tyłu)
+      const tn=r.trail.length/2;
+      for(let t=0;t<tn;t++){
+        const fade=(t+1)/tn;
+        push(r.trail[t*2],r.trail[t*2+1],1,.8,.55,fade*0.4,7*fade);
+      }
+      push(r.x,r.y,1,.93,.8,.55,11); // ciepła poświata rakiety - halo
       push(r.x,r.y,1,.97,.88,1,4.5); // jasny rdzeń
     }
     for(const p of particles){
       const lt=p.life/p.maxLife;
+      if(p.flash){ // rozbłysk wybuchu - szybko gaśnie, bardzo jasny, bez bloomu (sam jest bloomem)
+        const a=(1-lt)*(1-lt);
+        if(a>0.02)push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a*0.9,p.size*(0.6+lt*0.6));
+        continue;
+      }
       const alpha=1-lt*lt; // wolniej gaśnie na początku (lt^2) - dłużej jasne, nie przygasza od razu liniowo
       const flicker=p.glitter&&Math.random()<0.5?0.45:1; // migotanie przygasza, nie gasi do zera co klatkę
+      const twinkle=0.85+0.15*Math.sin(p.life*16+p.twinkle); // delikatne, płynne migotanie rozmiaru zamiast on/off
       const a=Math.min(1,alpha*flicker*1.3);
       if(a<=0.02)continue;
-      push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a,p.size);
+      // prawdziwy bloom: większe, przyćmione "halo" POD małym jasnym rdzeniem - to daje realne światło zamiast płaskiej kropki
+      push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a*0.35,p.size*2.6*twinkle);
+      push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a,p.size*twinkle);
     }
     if(idx===0)return;
     gl.uniform2f(uResolution,W,H);
