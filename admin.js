@@ -641,40 +641,121 @@ function toggleSnowEffect(on){
   SnowFX.toggle(on);
 }
 
-// ── DESZCZ / WODA ────────────────────────────────────────────────────────
-// Analogicznie do śniegu: canvas na całą stronę, krople spadają i dokładają
-// się do warstwy wody (mapa wysokości per-kolumna). W przeciwieństwie do
-// śniegu wody NIE da się usunąć - ruch myszy tylko PRZEPYCHA ją do
-// sąsiednich kolumn (suma wysokości jest zachowana), plus prosta "fizyka"
-// wyrównywania poziomu (dyfuzja) każdej klatki, żeby fala się rozchodziła
-// i opadała jak prawdziwa woda. Wyłączenie efektu czyści wodę do zera.
+// ── DESZCZ / WODA (WebGL) ────────────────────────────────────────────────
+// Ta sama logika co wcześniej (mapa wysokości wody per-kolumna, przepychanie
+// myszą, dyfuzja/opadanie), ale rysowanie idzie przez WebGL zamiast Canvas2D:
+// krople to kwadraty (2 trójkąty) w jednym buforze, woda to triangle-strip
+// z shaderem (gradient głębi + połysk z nachylenia fali + lekkie migotanie).
+// Dzięki temu nawet kilkaset-kilka tysięcy kropli i ciągła aktualizacja
+// powierzchni wody nie obciążają głównego wątku tak jak rysowanie 2D.
 const RainFX=(()=>{
-  let canvas=null,ctx=null,rafId=null,active=false,fadingOut=false;
-  let dpr=1,colW=10,cols=0,heightMap=null;
+  let canvas=null,gl=null,rafId=null,active=false,fadingOut=false;
+  let dpr=1,colW=10,cols=0,heightMap=null,slopeMap=null;
   let drops=[];
-  const MAX_DROPS=260,GROW_MINUTES=15;
-  let activatedAt=0,lastFrameTs=0,lastSpawnTs=0;
+  const MAX_DROPS=900,GROW_MINUTES=15;
+  let activatedAt=0,lastFrameTs=0,lastSpawnTs=0,startTs=0,wind=0;
+
+  let waterProg,waterBuf,waterLoc,waterVerts;
+  let rainProg,rainPosBuf,rainIdxBuf,rainPosArr;
+
+  function compile(src,type){
+    const sh=gl.createShader(type);
+    gl.shaderSource(sh,src);
+    gl.compileShader(sh);
+    return sh;
+  }
+  function link(vsSrc,fsSrc){
+    const p=gl.createProgram();
+    gl.attachShader(p,compile(vsSrc,gl.VERTEX_SHADER));
+    gl.attachShader(p,compile(fsSrc,gl.FRAGMENT_SHADER));
+    gl.linkProgram(p);
+    return p;
+  }
 
   function ensureCanvas(){
     if(canvas)return;
     canvas=document.getElementById('rain-canvas');
     if(!canvas)return;
-    ctx=canvas.getContext('2d');
+    gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true})||
+       canvas.getContext('experimental-webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
+    if(!gl)return;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+
+    waterProg=link(
+      `attribute vec2 aPos;attribute float aSlope;attribute float aBottom;
+       uniform vec2 uRes;varying float vSlope;varying float vBottom;
+       void main(){
+         vec2 c=vec2(aPos.x/uRes.x*2.0-1.0,1.0-aPos.y/uRes.y*2.0);
+         gl_Position=vec4(c,0.0,1.0);
+         vSlope=aSlope;vBottom=aBottom;
+       }`,
+      `precision mediump float;varying float vSlope;varying float vBottom;uniform float uTime;
+       void main(){
+         vec3 shallow=vec3(0.40,0.62,0.86);
+         vec3 deep=vec3(0.04,0.16,0.40);
+         vec3 col=mix(shallow,deep,vBottom);
+         col+=clamp(vSlope*1.7,-0.25,0.45);
+         col+=sin(gl_FragCoord.x*0.045+uTime*1.6)*0.025;
+         float a=mix(0.85,0.52,vBottom);
+         gl_FragColor=vec4(col,a);
+       }`
+    );
+    waterLoc={
+      aPos:gl.getAttribLocation(waterProg,'aPos'),
+      aSlope:gl.getAttribLocation(waterProg,'aSlope'),
+      aBottom:gl.getAttribLocation(waterProg,'aBottom'),
+      uRes:gl.getUniformLocation(waterProg,'uRes'),
+      uTime:gl.getUniformLocation(waterProg,'uTime')
+    };
+    waterBuf=gl.createBuffer();
+
+    rainProg=link(
+      `attribute vec2 aPos;attribute float aAlpha;uniform vec2 uRes;varying float vAlpha;
+       void main(){
+         vec2 c=vec2(aPos.x/uRes.x*2.0-1.0,1.0-aPos.y/uRes.y*2.0);
+         gl_Position=vec4(c,0.0,1.0);vAlpha=aAlpha;
+       }`,
+      `precision mediump float;varying float vAlpha;
+       void main(){gl_FragColor=vec4(0.74,0.87,1.0,vAlpha);}`
+    );
+    rainProg.loc={
+      aPos:gl.getAttribLocation(rainProg,'aPos'),
+      aAlpha:gl.getAttribLocation(rainProg,'aAlpha'),
+      uRes:gl.getUniformLocation(rainProg,'uRes')
+    };
+    rainPosBuf=gl.createBuffer();
+    rainPosArr=new Float32Array(MAX_DROPS*4*3); // 4 wierzchołki * (x,y,alpha)
+    gl.bindBuffer(gl.ARRAY_BUFFER,rainPosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,rainPosArr.byteLength,gl.STREAM_DRAW);
+
+    const idx=new Uint16Array(MAX_DROPS*6);
+    for(let i=0;i<MAX_DROPS;i++){
+      const o=i*4,b=i*6;
+      idx[b]=o;idx[b+1]=o+1;idx[b+2]=o+2;
+      idx[b+3]=o+2;idx[b+4]=o+1;idx[b+5]=o+3;
+    }
+    rainIdxBuf=gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,rainIdxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+
     window.addEventListener('resize',resize);
     window.addEventListener('mousemove',e=>{if(active)pushAt(e.clientX,e.clientY);});
     window.addEventListener('touchmove',e=>{if(active&&e.touches[0])pushAt(e.touches[0].clientX,e.touches[0].clientY);},{passive:true});
   }
 
   function resize(){
-    if(!canvas)return;
+    if(!canvas||!gl)return;
     dpr=Math.min(window.devicePixelRatio||1,2);
     canvas.width=window.innerWidth*dpr;
     canvas.height=window.innerHeight*dpr;
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+    gl.viewport(0,0,canvas.width,canvas.height);
     cols=Math.ceil(window.innerWidth/colW)+1;
     const old=heightMap;
     heightMap=new Float32Array(cols);
+    slopeMap=new Float32Array(cols);
     if(old)heightMap.set(old.subarray(0,Math.min(old.length,cols)));
+    waterVerts=new Float32Array(cols*2*4); // 2 wierzch./kolumnę * (x,y,slope,bottom)
   }
 
   function currentMaxLayer(){
@@ -684,11 +765,15 @@ const RainFX=(()=>{
   }
 
   function spawnDrop(){
+    const vy=360+Math.random()*220;
     drops.push({
       x:Math.random()*window.innerWidth,
       y:-10,
-      vy:340+Math.random()*180,
-      len:14+Math.random()*12
+      vy,
+      vx:wind*(0.7+Math.random()*0.6),
+      len:16+vy*0.04+Math.random()*8,
+      w:1+Math.random()*0.8,
+      a:0.35+Math.random()*0.35
     });
   }
 
@@ -731,41 +816,71 @@ const RainFX=(()=>{
     for(let c=1;c<cols-1;c++){
       const avg=(heightMap[c-1]+heightMap[c]+heightMap[c+1])/3;
       heightMap[c]+=(avg-heightMap[c])*.06;
+      slopeMap[c]=heightMap[c+1]-heightMap[c-1];
     }
   }
 
-  function drawLayer(){
+  function drawWater(ts){
     if(!cols)return;
-    ctx.beginPath();
-    ctx.moveTo(0,window.innerHeight);
-    ctx.lineTo(0,window.innerHeight-heightMap[0]);
-    for(let c=1;c<cols;c++){
-      const x=c*colW,y=window.innerHeight-heightMap[c];
-      const px=(c-0.5)*colW,py=window.innerHeight-((heightMap[c-1]+heightMap[c])/2);
-      ctx.quadraticCurveTo(px,py,x,y);
+    const H=window.innerHeight;
+    for(let c=0;c<cols;c++){
+      const x=c*colW,y=H-heightMap[c],s=slopeMap[c]*0.08,o=c*8;
+      waterVerts[o]=x;waterVerts[o+1]=y;waterVerts[o+2]=s;waterVerts[o+3]=0;
+      waterVerts[o+4]=x;waterVerts[o+5]=H;waterVerts[o+6]=s;waterVerts[o+7]=1;
     }
-    ctx.lineTo(window.innerWidth,window.innerHeight);
-    ctx.closePath();
-    ctx.fillStyle='rgba(40,110,200,.55)';
-    ctx.fill();
-    ctx.strokeStyle='rgba(140,200,255,.6)';
-    ctx.lineWidth=2;
-    ctx.stroke();
+    gl.useProgram(waterProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER,waterBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,waterVerts,gl.STREAM_DRAW);
+    gl.enableVertexAttribArray(waterLoc.aPos);
+    gl.vertexAttribPointer(waterLoc.aPos,2,gl.FLOAT,false,16,0);
+    gl.enableVertexAttribArray(waterLoc.aSlope);
+    gl.vertexAttribPointer(waterLoc.aSlope,1,gl.FLOAT,false,16,8);
+    gl.enableVertexAttribArray(waterLoc.aBottom);
+    gl.vertexAttribPointer(waterLoc.aBottom,1,gl.FLOAT,false,16,12);
+    gl.uniform2f(waterLoc.uRes,window.innerWidth,window.innerHeight);
+    gl.uniform1f(waterLoc.uTime,ts/1000);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,cols*2);
+  }
+
+  function drawRain(){
+    const n=drops.length;
+    for(let i=0;i<n;i++){
+      const d=drops[i],o=i*12,hw=d.w/2,tx=d.x+d.vx*0.03;
+      // top-left, top-right, bottom-left, bottom-right
+      rainPosArr[o]=d.x-hw;   rainPosArr[o+1]=d.y;      rainPosArr[o+2]=d.a*0.15;
+      rainPosArr[o+3]=d.x+hw; rainPosArr[o+4]=d.y;      rainPosArr[o+5]=d.a*0.15;
+      rainPosArr[o+6]=tx-hw;  rainPosArr[o+7]=d.y+d.len;rainPosArr[o+8]=d.a;
+      rainPosArr[o+9]=tx+hw;  rainPosArr[o+10]=d.y+d.len;rainPosArr[o+11]=d.a;
+    }
+    gl.useProgram(rainProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER,rainPosBuf);
+    if(n>0)gl.bufferSubData(gl.ARRAY_BUFFER,0,rainPosArr.subarray(0,n*12));
+    gl.enableVertexAttribArray(rainProg.loc.aPos);
+    gl.vertexAttribPointer(rainProg.loc.aPos,2,gl.FLOAT,false,12,0);
+    gl.enableVertexAttribArray(rainProg.loc.aAlpha);
+    gl.vertexAttribPointer(rainProg.loc.aAlpha,1,gl.FLOAT,false,12,8);
+    gl.uniform2f(rainProg.loc.uRes,window.innerWidth,window.innerHeight);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,rainIdxBuf);
+    if(n>0)gl.drawElements(gl.TRIANGLES,n*6,gl.UNSIGNED_SHORT,0);
   }
 
   function tick(ts){
     if(!lastFrameTs)lastFrameTs=ts;
     const dt=Math.min(.05,(ts-lastFrameTs)/1000);
     lastFrameTs=ts;
-    ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
+    wind=Math.sin(ts*0.00018)*55;
 
-    if(active&&!fadingOut&&ts-lastSpawnTs>16&&drops.length<MAX_DROPS){
+    gl.clearColor(0,0,0,0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    if(active&&!fadingOut&&ts-lastSpawnTs>(1000/70)&&drops.length<MAX_DROPS){
       lastSpawnTs=ts;
       spawnDrop();
     }
 
     drops=drops.filter(d=>{
       d.y+=d.vy*dt;
+      d.x+=d.vx*dt;
       const groundY=window.innerHeight-heightMap[Math.max(0,Math.min(cols-1,Math.round(d.x/colW)))];
       if(d.y>=groundY){
         depositAt(d.x);
@@ -774,17 +889,9 @@ const RainFX=(()=>{
       return true;
     });
 
-    ctx.strokeStyle='rgba(180,220,255,.55)';
-    ctx.lineWidth=1.5;
-    drops.forEach(d=>{
-      ctx.beginPath();
-      ctx.moveTo(d.x,d.y);
-      ctx.lineTo(d.x,d.y+d.len);
-      ctx.stroke();
-    });
-
     settleWater();
-    drawLayer();
+    drawWater(ts);
+    drawRain();
 
     if(active||drops.length||heightMap?.some(h=>h>0.5)){
       rafId=requestAnimationFrame(tick);
@@ -795,11 +902,11 @@ const RainFX=(()=>{
 
   function start(){
     ensureCanvas();
-    if(!canvas)return;
+    if(!canvas||!gl)return;
     resize();
     active=true;fadingOut=false;
     activatedAt=Date.now();
-    lastFrameTs=0;lastSpawnTs=0;
+    lastFrameTs=0;lastSpawnTs=0;startTs=0;
     canvas.style.display='block';
     requestAnimationFrame(()=>{canvas.style.opacity='1';});
     if(!rafId)rafId=requestAnimationFrame(tick);
