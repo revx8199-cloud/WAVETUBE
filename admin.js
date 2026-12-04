@@ -1111,10 +1111,11 @@ const FireworksFX=(()=>{
     const dt=Math.min(.05,(ts-lastTs)/1000);
     lastTs=ts;
 
-    if(active&&ts>=nextLaunchAt&&particles.length<900){
+    if(active&&ts>=nextLaunchAt&&particles.length<1200){
       launchRocket();
-      if(Math.random()<(boostMode?0.55:0.35))setTimeout(launchRocket,150+Math.random()*250);
-      nextLaunchAt=ts+(boostMode?300+Math.random()*450:650+Math.random()*950);
+      if(Math.random()<(boostMode?0.65:0.5))setTimeout(launchRocket,120+Math.random()*200);
+      if(Math.random()<(boostMode?0.3:0.18))setTimeout(launchRocket,250+Math.random()*300);
+      nextLaunchAt=ts+(boostMode?180+Math.random()*300:380+Math.random()*550);
     }
 
     for(let i=rockets.length-1;i>=0;i--){
