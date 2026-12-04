@@ -886,9 +886,9 @@ const FireworksFX=(()=>{
       float dist=length(d)*2.0;
       if(dist>1.0)discard;
       float edge=smoothstep(1.0,0.0,dist);
-      float core=smoothstep(0.4,0.0,dist)*0.55;
+      float core=smoothstep(0.55,0.0,dist)*0.9;
       float a=edge*vColor.a;
-      gl_FragColor=vec4((vColor.rgb+core)*a,a);
+      gl_FragColor=vec4((vColor.rgb*1.3+core)*a,a);
     }`;
 
   function compileShader(type,src){
@@ -900,7 +900,10 @@ const FireworksFX=(()=>{
 
   function initGL(){
     try{
-      gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false})||canvas.getContext('experimental-webgl',{alpha:true,premultipliedAlpha:false});
+      // premultipliedAlpha MUSI być true - shader wypycha już kolor*alpha (premultiplied);
+      // przy false przeglądarka mnożyła przez alpha jeszcze RAZ przy kompozytowaniu canvasu na stronę,
+      // co w praktyce przyciemniało wszystko do kwadratu alpha - stąd "ledwo widać"
+      gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true})||canvas.getContext('experimental-webgl',{alpha:true,premultipliedAlpha:true});
       if(!gl){webglFailed=true;return;}
       const vs=compileShader(gl.VERTEX_SHADER,VERT_SRC);
       const fs=compileShader(gl.FRAGMENT_SHADER,FRAG_SRC);
@@ -1025,7 +1028,7 @@ const FireworksFX=(()=>{
   function explode(r){
     const shape=r.shape||'peony';
     playExplosionSound(r.spinShell||r.big||shape==='crackle');
-    const sizeMul=(r.big?2.0:(boostMode?1.5:1.25)); // GPU udźwignie większe/liczniejsze iskry bez lagów
+    const sizeMul=(r.big?2.6:(boostMode?1.9:1.6)); // GPU udźwignie większe/liczniejsze iskry bez lagów
     const mul=r.big?2.2:(boostMode?1.5:1.1);
     const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
     const pal=r.palette;
@@ -1166,10 +1169,10 @@ const FireworksFX=(()=>{
     }
     for(const p of particles){
       const lt=p.life/p.maxLife;
-      const alpha=1-lt;
-      const flicker=p.glitter&&Math.random()<0.5?0:1;
-      const a=alpha*flicker;
-      if(a<=0.01)continue;
+      const alpha=1-lt*lt; // wolniej gaśnie na początku (lt^2) - dłużej jasne, nie przygasza od razu liniowo
+      const flicker=p.glitter&&Math.random()<0.5?0.45:1; // migotanie przygasza, nie gasi do zera co klatkę
+      const a=Math.min(1,alpha*flicker*1.3);
+      if(a<=0.02)continue;
       push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a,p.size);
     }
     if(idx===0)return;
