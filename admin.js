@@ -834,7 +834,7 @@ function toggleRainEffect(on){
 // część wybuchów dostaje dodatkowy "crackle" (doleciałe iskry z opóźnieniem).
 // Nowe rakiety odpalane w losowych odstępach, czasem podwójnie - ciągły pokaz.
 const FireworksFX=(()=>{
-  let canvas=null,ctx=null,rafId=null,active=false,boostMode=false;
+  let canvas=null,gl=null,active=false,boostMode=false,rafId=null;
   let dpr=1,W=0,H=0;
   let rockets=[],particles=[];
   let nextLaunchAt=0,lastTs=0;
@@ -857,31 +857,93 @@ const FireworksFX=(()=>{
   ];
   const SHAPE_TYPES=['peony','ring','willow','chrysanthemum','crackle','heart','palm','doublering'];
 
+  // ── GPU (WebGL) renderer zamiast canvas 2D ──────────────────────────────
+  // Zamiast rysować każdą iskrę osobnym ctx.arc()+fill() (setki osobnych wywołań CPU na klatkę,
+  // to właśnie lagowało), wszystkie punkty lądują w JEDNYM buforze i są rysowane JEDNYM
+  // gl.drawArrays(POINTS) - tak jak gry renderują cząstki, kosztem bliskim zera niezależnie
+  // od tego czy jest 50 iskier czy 2000.
+  const MAX_POINTS=4000;
+  let posArr,colArr,sizeArr,posBuf,colBuf,sizeBuf,prog,uResolution,webglFailed=false;
+
+  const VERT_SRC=`
+    attribute vec2 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform vec2 uResolution;
+    varying vec4 vColor;
+    void main(){
+      vec2 clip=(aPos/uResolution)*2.0-1.0;
+      clip.y=-clip.y;
+      gl_Position=vec4(clip,0.0,1.0);
+      gl_PointSize=aSize;
+      vColor=aColor;
+    }`;
+  const FRAG_SRC=`
+    precision mediump float;
+    varying vec4 vColor;
+    void main(){
+      vec2 d=gl_PointCoord-vec2(0.5);
+      float dist=length(d)*2.0;
+      if(dist>1.0)discard;
+      float edge=smoothstep(1.0,0.0,dist);
+      float core=smoothstep(0.4,0.0,dist)*0.55;
+      float a=edge*vColor.a;
+      gl_FragColor=vec4((vColor.rgb+core)*a,a);
+    }`;
+
+  function compileShader(type,src){
+    const s=gl.createShader(type);
+    gl.shaderSource(s,src);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){webglFailed=true;return null;}
+    return s;
+  }
+
+  function initGL(){
+    try{
+      gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false})||canvas.getContext('experimental-webgl',{alpha:true,premultipliedAlpha:false});
+      if(!gl){webglFailed=true;return;}
+      const vs=compileShader(gl.VERTEX_SHADER,VERT_SRC);
+      const fs=compileShader(gl.FRAGMENT_SHADER,FRAG_SRC);
+      if(!vs||!fs)return;
+      prog=gl.createProgram();
+      gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
+      if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){webglFailed=true;return;}
+      gl.useProgram(prog);
+      posArr=new Float32Array(MAX_POINTS*2);
+      colArr=new Float32Array(MAX_POINTS*4);
+      sizeArr=new Float32Array(MAX_POINTS);
+      posBuf=gl.createBuffer();colBuf=gl.createBuffer();sizeBuf=gl.createBuffer();
+      uResolution=gl.getUniformLocation(prog,'uResolution');
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE,gl.ONE); // addytywne mieszanie - nakładające się iskry realnie się rozjaśniają/świecą, jak prawdziwe światło
+    }catch(e){webglFailed=true;}
+  }
+
   function ensureCanvas(){
     if(canvas)return;
     canvas=document.getElementById('fireworks-canvas');
     if(!canvas)return;
-    ctx=canvas.getContext('2d');
+    initGL();
     window.addEventListener('resize',resize);
   }
 
   function resize(){
     if(!canvas)return;
-    dpr=Math.min(window.devicePixelRatio||1,1.5); // niższy cap niż 2 - mniej pikseli do rysowania co klatkę = mniej lagów
+    dpr=Math.min(window.devicePixelRatio||1,1.5);
     W=window.innerWidth;H=window.innerHeight;
     canvas.width=W*dpr;canvas.height=H*dpr;
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+    if(gl){gl.viewport(0,0,canvas.width,canvas.height);}
   }
 
-  // parsuje hex RAZ i cachuje "r,g,b" - stara wersja robiła to przy KAŻDYM rysowaniu (setki razy/klatkę) i to głównie lagowało
+  // parsuje hex RAZ na kolor i cachuje jako floaty 0..1 (GPU chce floatów, nie stringów rgba())
   const rgbCache={};
-  function hexToRgbCached(hex){
+  function hexToRgbF(hex){
     if(rgbCache[hex])return rgbCache[hex];
     const h=hex.replace('#','');
-    const r=parseInt(h.length===3?h[0]+h[0]:h.substring(0,2),16);
-    const g=parseInt(h.length===3?h[1]+h[1]:h.substring(2,4),16);
-    const b=parseInt(h.length===3?h[2]+h[2]:h.substring(4,6),16);
-    return rgbCache[hex]=`${r},${g},${b}`;
+    const r=parseInt(h.length===3?h[0]+h[0]:h.substring(0,2),16)/255;
+    const g=parseInt(h.length===3?h[1]+h[1]:h.substring(2,4),16)/255;
+    const b=parseInt(h.length===3?h[2]+h[2]:h.substring(4,6),16)/255;
+    return rgbCache[hex]=[r,g,b];
   }
 
   function ensureAudio(){
@@ -923,7 +985,6 @@ const FireworksFX=(()=>{
     if(!audioCtx)return;
     try{
       const t=audioCtx.currentTime;
-      // niski "bum"
       const osc=audioCtx.createOscillator();
       const og=audioCtx.createGain();
       osc.type='sine';
@@ -933,7 +994,6 @@ const FireworksFX=(()=>{
       og.gain.exponentialRampToValueAtTime(.01,t+.35);
       osc.connect(og);og.connect(audioCtx.destination);
       osc.start(t);osc.stop(t+.36);
-      // trzask iskier - kilka rozsypanych paczek szumu
       const crackles=big?7:4;
       for(let i=0;i<crackles;i++){
         const dt=Math.random()*.4;
@@ -955,64 +1015,62 @@ const FireworksFX=(()=>{
     playLaunchSound();
     const x=W*0.1+Math.random()*W*0.8;
     const targetY=H*0.1+Math.random()*H*0.35;
-    // czasem dwukolorowa mieszanka dwóch palet - bardziej żywy, różnorodny wybuch
     let palette=PALETTES[Math.floor(Math.random()*PALETTES.length)];
     if(Math.random()<0.35)palette=[...palette,...PALETTES[Math.floor(Math.random()*PALETTES.length)]];
     const big=Math.random()<(boostMode?0.45:0.22);
     const shape=SHAPE_TYPES[Math.floor(Math.random()*SHAPE_TYPES.length)];
-    rockets.push({x,y:H+10,targetY,vy:-(560+Math.random()*180),trail:[],palette,spinShell:Math.random()<(boostMode?0.4:0.28),big,shape});
+    rockets.push({x,y:H+10,targetY,vy:-(560+Math.random()*180),palette,spinShell:Math.random()<(boostMode?0.4:0.28),big,shape});
   }
 
   function explode(r){
     const shape=r.shape||'peony';
     playExplosionSound(r.spinShell||r.big||shape==='crackle');
-    const sizeMul=(r.big?1.7:(boostMode?1.25:1.05)); // większe iskry niż bazowo, ale bez przesady (ciężar = lagi)
-    const mul=r.big?1.8:(boostMode?1.2:0.85);
+    const sizeMul=(r.big?2.0:(boostMode?1.5:1.25)); // GPU udźwignie większe/liczniejsze iskry bez lagów
+    const mul=r.big?2.2:(boostMode?1.5:1.1);
     const speedBase=(100+Math.random()*100)*(r.big?1.5:(boostMode?1.2:1));
     const pal=r.palette;
     const add=(angle,s,opts)=>{
       const color=pal[Math.floor(Math.random()*pal.length)];
       particles.push(Object.assign({
         x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s,
-        color,rgb:hexToRgbCached(color),
-        life:0,maxLife:(r.big?1.5:1)+Math.random()*0.8,trail:[],
-        size:(2.2+Math.random()*2.2)*sizeMul,glitter:Math.random()<0.3,
+        rgbF:hexToRgbF(color),
+        life:0,maxLife:(r.big?1.5:1)+Math.random()*0.8,
+        size:(2.6+Math.random()*2.6)*sizeMul,glitter:Math.random()<0.3,
         gravityMul:1,drag:0.9,crackle:false
       },opts||{}));
     };
 
     if(shape==='ring'){
-      const count=Math.floor((55+Math.random()*25)*mul);
+      const count=Math.floor((70+Math.random()*30)*mul);
       for(let i=0;i<count;i++)add((Math.PI*2*i)/count,speedBase*(0.92+Math.random()*0.12));
     }else if(shape==='doublering'){
       const pal2=PALETTES[Math.floor(Math.random()*PALETTES.length)];
-      const count=Math.floor((34+Math.random()*16)*mul);
+      const count=Math.floor((42+Math.random()*18)*mul);
       for(let i=0;i<count;i++){
         const a=(Math.PI*2*i)/count;
         add(a,speedBase*0.55);
-        const c2=pal2[Math.floor(Math.random()*pal2.length)];
-        particles.push({x:r.x,y:r.y,vx:Math.cos(a)*speedBase*1.15,vy:Math.sin(a)*speedBase*1.15,color:c2,rgb:hexToRgbCached(c2),life:0,maxLife:(r.big?1.4:1)+Math.random()*0.7,trail:[],size:(2+Math.random()*2)*sizeMul,glitter:Math.random()<0.3,gravityMul:1,drag:0.9});
+        particles.push({x:r.x,y:r.y,vx:Math.cos(a)*speedBase*1.15,vy:Math.sin(a)*speedBase*1.15,rgbF:hexToRgbF(pal2[Math.floor(Math.random()*pal2.length)]),life:0,maxLife:(r.big?1.4:1)+Math.random()*0.7,size:(2.4+Math.random()*2.4)*sizeMul,glitter:Math.random()<0.3,gravityMul:1,drag:0.9});
       }
     }else if(shape==='willow'){
-      const count=Math.floor((70+Math.random()*40)*mul);
+      const count=Math.floor((90+Math.random()*50)*mul);
       for(let i=0;i<count;i++){
         const a=(Math.PI*2*i)/count+Math.random()*0.2;
-        add(a,speedBase*(0.45+Math.random()*0.35),{gravityMul:2.3,drag:0.55,maxLife:(r.big?2.3:1.7)+Math.random()*0.7,size:(1.6+Math.random()*1.6)*sizeMul});
+        add(a,speedBase*(0.45+Math.random()*0.35),{gravityMul:2.3,drag:0.55,maxLife:(r.big?2.3:1.7)+Math.random()*0.7,size:(1.8+Math.random()*1.8)*sizeMul});
       }
     }else if(shape==='chrysanthemum'){
-      const count=Math.floor((85+Math.random()*45)*mul);
+      const count=Math.floor((110+Math.random()*60)*mul);
       for(let i=0;i<count;i++){
         const a=(Math.PI*2*i)/count+Math.random()*0.1;
         add(a,speedBase*(0.7+Math.random()*0.55),{maxLife:(r.big?1.9:1.4)+Math.random()*0.7});
       }
     }else if(shape==='crackle'){
-      const count=Math.floor((55+Math.random()*30)*mul);
+      const count=Math.floor((70+Math.random()*35)*mul);
       for(let i=0;i<count;i++){
         const a=(Math.PI*2*i)/count+Math.random()*0.3;
         add(a,speedBase*(0.5+Math.random()*0.7),{crackle:true,maxLife:0.65+Math.random()*0.55});
       }
     }else if(shape==='heart'){
-      const count=Math.floor((60+Math.random()*25)*mul);
+      const count=Math.floor((75+Math.random()*30)*mul);
       for(let i=0;i<count;i++){
         const t=(i/count)*Math.PI*2;
         const hx=16*Math.pow(Math.sin(t),3);
@@ -1021,22 +1079,22 @@ const FireworksFX=(()=>{
         add(a,speedBase*(0.45+mag*0.55));
       }
     }else if(shape==='palm'){
-      const count=Math.floor((22+Math.random()*12)*mul);
+      const count=Math.floor((28+Math.random()*14)*mul);
       for(let i=0;i<count;i++){
         const a=-Math.PI/2+(Math.random()-.5)*Math.PI*1.35;
-        add(a,speedBase*(1.15+Math.random()*0.6),{gravityMul:1.6,drag:0.78,maxLife:(r.big?1.9:1.4)+Math.random()*0.6,size:(3+Math.random()*2.4)*sizeMul});
+        add(a,speedBase*(1.15+Math.random()*0.6),{gravityMul:1.6,drag:0.78,maxLife:(r.big?1.9:1.4)+Math.random()*0.6,size:(3.4+Math.random()*2.8)*sizeMul});
       }
     }else{ // peony
-      const count=Math.floor((65+Math.random()*50)*mul);
+      const count=Math.floor((80+Math.random()*60)*mul);
       for(let i=0;i<count;i++)add((Math.PI*2*i)/count+Math.random()*0.15,speedBase*(0.6+Math.random()*0.5));
     }
 
     if(r.spinShell){
       setTimeout(()=>{
-        for(let i=0;i<28;i++){
+        for(let i=0;i<32;i++){
           const angle=Math.random()*Math.PI*2;
           const s=45+Math.random()*45;
-          particles.push({x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s-30,color:'#fff',rgb:'255,255,255',life:0,maxLife:0.5+Math.random()*0.4,trail:[],size:1.6*sizeMul,glitter:true,gravityMul:1,drag:0.9});
+          particles.push({x:r.x,y:r.y,vx:Math.cos(angle)*s,vy:Math.sin(angle)*s-30,rgbF:[1,1,1],life:0,maxLife:0.5+Math.random()*0.4,size:1.8*sizeMul,glitter:true,gravityMul:1,drag:0.9});
         }
       },250);
     }
@@ -1046,36 +1104,18 @@ const FireworksFX=(()=>{
     if(!lastTs)lastTs=ts;
     const dt=Math.min(.05,(ts-lastTs)/1000);
     lastTs=ts;
-    ctx.clearRect(0,0,W,H);
 
-    if(active&&ts>=nextLaunchAt&&particles.length<320){ // twardy limit - nie dokładamy nowych wybuchów gdy ekran już jest pełny iskier
+    if(active&&ts>=nextLaunchAt&&particles.length<900){
       launchRocket();
       if(Math.random()<(boostMode?0.55:0.35))setTimeout(launchRocket,150+Math.random()*250);
       nextLaunchAt=ts+(boostMode?300+Math.random()*450:650+Math.random()*950);
     }
 
-    ctx.save();
-    ctx.globalCompositeOperation='lighter'; // kolory nakładają się na siebie i rozjaśniają jak prawdziwe światło, zamiast płasko się zasłaniać
-
     for(let i=rockets.length-1;i>=0;i--){
       const r=rockets[i];
-      r.trail.push({x:r.x,y:r.y});
-      if(r.trail.length>5)r.trail.shift();
       r.vy+=GRAVITY*0.35*dt;
       r.y+=r.vy*dt;
       r.x+=Math.sin(r.y*0.02)*6*dt;
-
-      for(let t=0;t<r.trail.length;t++){
-        const p=r.trail[t];
-        const a=(t+1)/r.trail.length;
-        ctx.fillStyle=`rgba(255,220,150,${a*0.7})`;
-        ctx.beginPath();ctx.arc(p.x,p.y,2.4*a,0,Math.PI*2);ctx.fill();
-      }
-      ctx.fillStyle='rgba(255,248,224,.35)'; // tanie "halo" zamiast shadowBlur (ten zabijał FPS co klatkę)
-      ctx.beginPath();ctx.arc(r.x,r.y,6,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='#fff8e0';
-      ctx.beginPath();ctx.arc(r.x,r.y,3,0,Math.PI*2);ctx.fill();
-
       if(r.y<=r.targetY||r.vy>=0){
         explode(r);
         rockets.splice(i,1);
@@ -1087,45 +1127,20 @@ const FireworksFX=(()=>{
       p.life+=dt;
       const lt=p.life/p.maxLife;
       if(lt>=1){particles.splice(i,1);continue;}
-      // "crackle" - iskry czasem pękają jeszcze raz w locie, jak prawdziwy fajerwerk strzelający
       if(p.crackle&&!p.popped&&lt>0.35+Math.random()*0.3){
         p.popped=true;
         for(let k=0;k<5;k++){
           const a=Math.random()*Math.PI*2,s=25+Math.random()*35;
-          particles.push({x:p.x,y:p.y,vx:p.vx*0.3+Math.cos(a)*s,vy:p.vy*0.3+Math.sin(a)*s,color:p.color,rgb:p.rgb,life:0,maxLife:0.35+Math.random()*0.3,trail:[],size:p.size*0.7,glitter:true,gravityMul:1,drag:0.9});
+          particles.push({x:p.x,y:p.y,vx:p.vx*0.3+Math.cos(a)*s,vy:p.vy*0.3+Math.sin(a)*s,rgbF:p.rgbF,life:0,maxLife:0.35+Math.random()*0.3,size:p.size*0.7,glitter:true,gravityMul:1,drag:0.9});
         }
       }
-      p.trail.push({x:p.x,y:p.y});
-      if(p.trail.length>4)p.trail.shift();
       p.vy+=GRAVITY*(p.gravityMul||1)*dt;
       p.vx*=(1-(p.drag!=null?p.drag:0.9)*dt);
       p.x+=p.vx*dt;
       p.y+=p.vy*dt;
-
-      const alpha=1-lt;
-      const lowQ=particles.length>180; // mniej szczegółów gdy jest tłoczno na ekranie - zamiast lagować wszystkim naraz
-      if(!lowQ){
-        for(let k=0;k<p.trail.length;k++){
-          const tp=p.trail[k];
-          const a2=((k+1)/p.trail.length)*alpha*0.55;
-          ctx.fillStyle=`rgba(${p.rgb},${a2})`;
-          ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.75,0,Math.PI*2);ctx.fill();
-        }
-      }else if(p.trail.length){
-        const tp=p.trail[p.trail.length-1]; // w trybie oszczędnym tylko jeden punkt smugi zamiast 4
-        ctx.fillStyle=`rgba(${p.rgb},${alpha*0.3})`;
-        ctx.beginPath();ctx.arc(tp.x,tp.y,p.size*0.7,0,Math.PI*2);ctx.fill();
-      }
-      const flicker=p.glitter&&Math.random()<0.5?0:1;
-      if(flicker&&!lowQ){
-        // tanie "halo" (większe, bledsze koło) zamiast shadowBlur - ten sam efekt świecenia, dużo mniej kosztu
-        ctx.fillStyle=`rgba(${p.rgb},${alpha*0.28})`;
-        ctx.beginPath();ctx.arc(p.x,p.y,p.size*2.1,0,Math.PI*2);ctx.fill();
-      }
-      ctx.fillStyle=`rgba(${p.rgb},${alpha*flicker})`;
-      ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
     }
-    ctx.restore();
+
+    renderGL();
 
     if(active||rockets.length||particles.length){
       rafId=requestAnimationFrame(tick);
@@ -1134,9 +1149,53 @@ const FireworksFX=(()=>{
     }
   }
 
+  function renderGL(){
+    if(!gl||webglFailed)return;
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    let idx=0;
+    const push=(x,y,r,g,b,a,size)=>{
+      if(idx>=MAX_POINTS)return;
+      posArr[idx*2]=x;posArr[idx*2+1]=y;
+      colArr[idx*4]=r;colArr[idx*4+1]=g;colArr[idx*4+2]=b;colArr[idx*4+3]=a;
+      sizeArr[idx]=size*dpr;
+      idx++;
+    };
+    for(const r of rockets){
+      push(r.x,r.y,1,.93,.8,.5,10); // ciepła poświata rakiety w locie
+      push(r.x,r.y,1,.97,.88,1,4.5); // jasny rdzeń
+    }
+    for(const p of particles){
+      const lt=p.life/p.maxLife;
+      const alpha=1-lt;
+      const flicker=p.glitter&&Math.random()<0.5?0:1;
+      const a=alpha*flicker;
+      if(a<=0.01)continue;
+      push(p.x,p.y,p.rgbF[0],p.rgbF[1],p.rgbF[2],a,p.size);
+    }
+    if(idx===0)return;
+    gl.uniform2f(uResolution,W,H);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER,posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,posArr.subarray(0,idx*2),gl.DYNAMIC_DRAW);
+    const aPos=gl.getAttribLocation(prog,'aPos');
+    gl.enableVertexAttribArray(aPos);gl.vertexAttribPointer(aPos,2,gl.FLOAT,false,0,0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER,colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,colArr.subarray(0,idx*4),gl.DYNAMIC_DRAW);
+    const aColor=gl.getAttribLocation(prog,'aColor');
+    gl.enableVertexAttribArray(aColor);gl.vertexAttribPointer(aColor,4,gl.FLOAT,false,0,0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER,sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,sizeArr.subarray(0,idx),gl.DYNAMIC_DRAW);
+    const aSize=gl.getAttribLocation(prog,'aSize');
+    gl.enableVertexAttribArray(aSize);gl.vertexAttribPointer(aSize,1,gl.FLOAT,false,0,0);
+
+    gl.drawArrays(gl.POINTS,0,idx); // CAŁY efekt (rakiety+iskry) w JEDNYM wywołaniu rysowania
+  }
+
   function start(){
     ensureCanvas();
-    if(!canvas)return;
+    if(!canvas||webglFailed)return;
     resize();
     ensureAudio();
     active=true;
