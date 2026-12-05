@@ -302,61 +302,24 @@ function setAdminTab(tab){
 // ── KONSOLA ADMINA / EFEKTY GLOBALNE ────────────────────────────────────
 let lastSeenBurstAt=null; // null = jeszcze nie sprawdzone w tej sesji
 
-// ── MUZYKA DISCO (generowana na żywo, bez praw autorskich) ─────────────
-let discoAudioCtx=null,discoAudioInterval=null;
+// ── MUZYKA DISCO ─────────────────────────────────────────────────────
+// Prawdziwy utwór zamiast wygenerowanego 8bit kopa+hihat+bas.
+// "Groovy Funky Disco" by Shane Ivers (silvermansound.com), CC BY 4.0 -
+// wymaga creditu przy użyciu (patrz komentarz w index.html przy <audio>).
+let discoAudioEl=null;
 
 function startDiscoMusic(){
-  if(discoAudioInterval)return;
-  try{
-    discoAudioCtx=discoAudioCtx||new(window.AudioContext||window.webkitAudioContext)();
-    if(discoAudioCtx.state==='suspended')discoAudioCtx.resume();
-    let step=0;
-    const bpm=124;
-    const stepTime=(60/bpm/2)*1000;
-    discoAudioInterval=setInterval(()=>{
-      const t=discoAudioCtx.currentTime;
-      if(step%4===0){ // stopa (kick) na każdą ćwiartkę
-        const osc=discoAudioCtx.createOscillator();
-        const gain=discoAudioCtx.createGain();
-        osc.frequency.setValueAtTime(150,t);
-        osc.frequency.exponentialRampToValueAtTime(45,t+.15);
-        gain.gain.setValueAtTime(.55,t);
-        gain.gain.exponentialRampToValueAtTime(.01,t+.15);
-        osc.connect(gain);gain.connect(discoAudioCtx.destination);
-        osc.start(t);osc.stop(t+.16);
-      }
-      if(step%2===1){ // hi-hat na ósemkach
-        const bufSize=discoAudioCtx.sampleRate*.03;
-        const buf=discoAudioCtx.createBuffer(1,bufSize,discoAudioCtx.sampleRate);
-        const d=buf.getChannelData(0);
-        for(let i=0;i<bufSize;i++)d[i]=(Math.random()*2-1)*.25;
-        const noise=discoAudioCtx.createBufferSource();
-        noise.buffer=buf;
-        const hp=discoAudioCtx.createBiquadFilter();
-        hp.type='highpass';hp.frequency.value=7000;
-        const hg=discoAudioCtx.createGain();
-        hg.gain.setValueAtTime(.25,t);
-        hg.gain.exponentialRampToValueAtTime(.01,t+.03);
-        noise.connect(hp);hp.connect(hg);hg.connect(discoAudioCtx.destination);
-        noise.start(t);
-      }
-      if(step===2||step===6){ // basowa nutka w kontrze
-        const osc=discoAudioCtx.createOscillator();
-        const gain=discoAudioCtx.createGain();
-        osc.type='sawtooth';
-        osc.frequency.setValueAtTime([98,110,123][Math.floor(Math.random()*3)],t);
-        gain.gain.setValueAtTime(.12,t);
-        gain.gain.exponentialRampToValueAtTime(.01,t+.2);
-        osc.connect(gain);gain.connect(discoAudioCtx.destination);
-        osc.start(t);osc.stop(t+.2);
-      }
-      step=(step+1)%8;
-    },stepTime);
-  }catch(e){/* autoplay zablokowany przez przeglądarkę - trudno, zadziała po pierwszej interakcji usera */}
+  if(!discoAudioEl)discoAudioEl=document.getElementById('disco-audio');
+  if(!discoAudioEl)return;
+  discoAudioEl.volume=0.8;
+  discoAudioEl.currentTime=0;
+  discoAudioEl.play().catch(()=>{/* autoplay zablokowany - zadziała po pierwszej interakcji usera */});
 }
 
 function stopDiscoMusic(){
-  if(discoAudioInterval){clearInterval(discoAudioInterval);discoAudioInterval=null;}
+  if(!discoAudioEl)return;
+  discoAudioEl.pause();
+  discoAudioEl.currentTime=0;
 }
 
 async function checkDiscoState(){
