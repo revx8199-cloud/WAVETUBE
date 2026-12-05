@@ -657,21 +657,44 @@ const RainFX=(()=>{
 
   let waterProg,waterBuf,waterLoc,waterVerts;
   let rainProg,rainPosBuf,rainIdxBuf,rainPosArr;
+  // Zwykły <audio>.volume kończy się na 1.0 (100%), a nagranie jest ciche,
+  // więc głośność idzie przez Web Audio API (GainNode), co pozwala wzmocnić
+  // sygnał powyżej 100% (tu: x3.4) zamiast ograniczać się do natywnego stropu.
   let audioEl=null,audioFadeId=null;
-  const AUDIO_TARGET_VOL=0.55;
+  let audioCtx=null,audioSource=null,audioGain=null;
+  const AUDIO_TARGET_GAIN=3.4;
 
-  function fadeAudio(to,ms){
+  function ensureAudioGraph(){
+    if(audioGain||!audioEl)return;
+    try{
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      audioSource=audioCtx.createMediaElementSource(audioEl);
+      audioGain=audioCtx.createGain();
+      audioGain.gain.value=0;
+      audioSource.connect(audioGain).connect(audioCtx.destination);
+    }catch(e){
+      audioGain=null; // fallback niżej zadziała na zwykłym .volume
+    }
+  }
+
+  function fadeAudio(targetFrac,ms){
     if(!audioEl)return;
+    ensureAudioGraph();
+    if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
     if(audioFadeId)clearInterval(audioFadeId);
-    const from=audioEl.volume,steps=Math.max(1,Math.round(ms/50));
+    const useGain=!!audioGain;
+    const toVal=targetFrac*(useGain?AUDIO_TARGET_GAIN:1);
+    const from=useGain?audioGain.gain.value:audioEl.volume;
+    const steps=Math.max(1,Math.round(ms/50));
     let i=0;
     audioFadeId=setInterval(()=>{
       i++;
-      audioEl.volume=from+(to-from)*(i/steps);
+      const v=from+(toVal-from)*(i/steps);
+      if(useGain)audioGain.gain.value=v;else audioEl.volume=Math.min(1,v);
       if(i>=steps){
         clearInterval(audioFadeId);audioFadeId=null;
-        audioEl.volume=to;
-        if(to===0)audioEl.pause();
+        if(useGain)audioGain.gain.value=toVal;else audioEl.volume=Math.min(1,toVal);
+        if(targetFrac===0)audioEl.pause();
       }
     },50);
   }
@@ -937,9 +960,9 @@ const RainFX=(()=>{
 
     if(!audioEl)audioEl=document.getElementById('rain-audio');
     if(audioEl){
-      audioEl.volume=0;
+      audioEl.volume=1;
       audioEl.play().catch(()=>{}); // przeglądarka może wymagać gestu usera - cicho ignorujemy
-      fadeAudio(AUDIO_TARGET_VOL,1800);
+      fadeAudio(1,1800);
     }
   }
 
@@ -947,6 +970,7 @@ const RainFX=(()=>{
     active=false;fadingOut=true;
     if(canvas)canvas.style.opacity='0';
     fadeAudio(0,1800);
+
     setTimeout(()=>{
       fadingOut=false;
       drops=[];
