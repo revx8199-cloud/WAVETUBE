@@ -683,28 +683,34 @@ const RainFX=(()=>{
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
 
     waterProg=link(
-      `attribute vec2 aPos;attribute float aSlope;attribute float aBottom;
-       uniform vec2 uRes;varying float vSlope;varying float vBottom;
+      `attribute vec2 aPos;attribute float aSlope;attribute float aDepth;
+       uniform vec2 uRes;varying float vSlope;varying float vDepth;
        void main(){
          vec2 c=vec2(aPos.x/uRes.x*2.0-1.0,1.0-aPos.y/uRes.y*2.0);
          gl_Position=vec4(c,0.0,1.0);
-         vSlope=aSlope;vBottom=aBottom;
+         vSlope=aSlope;vDepth=aDepth;
        }`,
-      `precision mediump float;varying float vSlope;varying float vBottom;uniform float uTime;
+      `precision mediump float;varying float vSlope;varying float vDepth;uniform float uTime;
        void main(){
-         vec3 shallow=vec3(0.40,0.62,0.86);
-         vec3 deep=vec3(0.04,0.16,0.40);
-         vec3 col=mix(shallow,deep,vBottom);
-         col+=clamp(vSlope*1.7,-0.25,0.45);
-         col+=sin(gl_FragCoord.x*0.045+uTime*1.6)*0.025;
-         float a=mix(0.85,0.52,vBottom);
-         gl_FragColor=vec4(col,a);
+         float t=clamp(vDepth/140.0,0.0,1.0);
+         vec3 shallow=vec3(0.45,0.80,0.86);
+         vec3 mid=vec3(0.11,0.42,0.62);
+         vec3 deep=vec3(0.02,0.10,0.26);
+         vec3 col=mix(shallow,mid,clamp(t*2.0,0.0,1.0));
+         col=mix(col,deep,clamp((t-0.5)*2.0,0.0,1.0));
+         col+=clamp(vSlope*2.1,-0.3,0.5);
+         float sparkle=sin(gl_FragCoord.x*0.08+uTime*2.1)*sin(gl_FragCoord.x*0.021-uTime*0.7);
+         col+=max(sparkle,0.0)*0.09*(1.0-t*0.6);
+         float foam=smoothstep(10.0,0.0,vDepth);
+         col=mix(col,vec3(0.92,0.98,1.0),foam*0.85);
+         float a=mix(0.42,0.88,t)+foam*0.1;
+         gl_FragColor=vec4(col,clamp(a,0.0,1.0));
        }`
     );
     waterLoc={
       aPos:gl.getAttribLocation(waterProg,'aPos'),
       aSlope:gl.getAttribLocation(waterProg,'aSlope'),
-      aBottom:gl.getAttribLocation(waterProg,'aBottom'),
+      aDepth:gl.getAttribLocation(waterProg,'aDepth'),
       uRes:gl.getUniformLocation(waterProg,'uRes'),
       uTime:gl.getUniformLocation(waterProg,'uTime')
     };
@@ -826,7 +832,7 @@ const RainFX=(()=>{
     for(let c=0;c<cols;c++){
       const x=c*colW,y=H-heightMap[c],s=slopeMap[c]*0.08,o=c*8;
       waterVerts[o]=x;waterVerts[o+1]=y;waterVerts[o+2]=s;waterVerts[o+3]=0;
-      waterVerts[o+4]=x;waterVerts[o+5]=H;waterVerts[o+6]=s;waterVerts[o+7]=1;
+      waterVerts[o+4]=x;waterVerts[o+5]=H;waterVerts[o+6]=s;waterVerts[o+7]=heightMap[c];
     }
     gl.useProgram(waterProg);
     gl.bindBuffer(gl.ARRAY_BUFFER,waterBuf);
@@ -835,8 +841,8 @@ const RainFX=(()=>{
     gl.vertexAttribPointer(waterLoc.aPos,2,gl.FLOAT,false,16,0);
     gl.enableVertexAttribArray(waterLoc.aSlope);
     gl.vertexAttribPointer(waterLoc.aSlope,1,gl.FLOAT,false,16,8);
-    gl.enableVertexAttribArray(waterLoc.aBottom);
-    gl.vertexAttribPointer(waterLoc.aBottom,1,gl.FLOAT,false,16,12);
+    gl.enableVertexAttribArray(waterLoc.aDepth);
+    gl.vertexAttribPointer(waterLoc.aDepth,1,gl.FLOAT,false,16,12);
     gl.uniform2f(waterLoc.uRes,window.innerWidth,window.innerHeight);
     gl.uniform1f(waterLoc.uTime,ts/1000);
     gl.drawArrays(gl.TRIANGLE_STRIP,0,cols*2);
