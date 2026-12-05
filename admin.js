@@ -657,6 +657,24 @@ const RainFX=(()=>{
 
   let waterProg,waterBuf,waterLoc,waterVerts;
   let rainProg,rainPosBuf,rainIdxBuf,rainPosArr;
+  let audioEl=null,audioFadeId=null;
+  const AUDIO_TARGET_VOL=0.55;
+
+  function fadeAudio(to,ms){
+    if(!audioEl)return;
+    if(audioFadeId)clearInterval(audioFadeId);
+    const from=audioEl.volume,steps=Math.max(1,Math.round(ms/50));
+    let i=0;
+    audioFadeId=setInterval(()=>{
+      i++;
+      audioEl.volume=from+(to-from)*(i/steps);
+      if(i>=steps){
+        clearInterval(audioFadeId);audioFadeId=null;
+        audioEl.volume=to;
+        if(to===0)audioEl.pause();
+      }
+    },50);
+  }
 
   function compile(src,type){
     const sh=gl.createShader(type);
@@ -916,11 +934,19 @@ const RainFX=(()=>{
     canvas.style.display='block';
     requestAnimationFrame(()=>{canvas.style.opacity='1';});
     if(!rafId)rafId=requestAnimationFrame(tick);
+
+    if(!audioEl)audioEl=document.getElementById('rain-audio');
+    if(audioEl){
+      audioEl.volume=0;
+      audioEl.play().catch(()=>{}); // przeglądarka może wymagać gestu usera - cicho ignorujemy
+      fadeAudio(AUDIO_TARGET_VOL,1800);
+    }
   }
 
   function stop(){
     active=false;fadingOut=true;
     if(canvas)canvas.style.opacity='0';
+    fadeAudio(0,1800);
     setTimeout(()=>{
       fadingOut=false;
       drops=[];
