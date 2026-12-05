@@ -432,33 +432,122 @@ function syncMusicState(url,active){
 // tylko w pamięci tej przeglądarki, zero synchronizacji przez Supabase.
 // Globalne jest tylko WŁĄCZENIE/WYŁĄCZENIE (flaga w site_state.active_effect),
 // czytane przez checkDiscoState() i przekazywane tu jako toggleSnowEffect(on).
+// WebGL: płatki to kółka (quad + maska okręgu w fragmencie), warstwa śniegu
+// to triangle-strip z lekkim cieniowaniem ze slope (wygląda jak zaspy),
+// tak samo jak RainFX - bez obciążania CPU/2D-canvasa rysowaniem co klatkę.
 const SnowFX=(()=>{
-  let canvas=null,ctx=null,rafId=null,active=false,fadingOut=false;
-  let dpr=1,colW=10,cols=0,heightMap=null;
+  let canvas=null,gl=null,rafId=null,active=false,fadingOut=false;
+  let dpr=1,colW=10,cols=0,heightMap=null,slopeMap=null;
   let particles=[];
-  const MAX_PARTICLES=500,GROW_MINUTES=15;
+  const MAX_PARTICLES=1400,GROW_MINUTES=15;
   let activatedAt=0,lastFrameTs=0,lastSpawnTs=0;
+
+  let layerProg,layerBuf,layerLoc,layerVerts;
+  let flakeProg,flakePosBuf,flakeIdxBuf,flakePosArr;
+
+  function compile(src,type){
+    const sh=gl.createShader(type);
+    gl.shaderSource(sh,src);
+    gl.compileShader(sh);
+    return sh;
+  }
+  function link(vsSrc,fsSrc){
+    const p=gl.createProgram();
+    gl.attachShader(p,compile(vsSrc,gl.VERTEX_SHADER));
+    gl.attachShader(p,compile(fsSrc,gl.FRAGMENT_SHADER));
+    gl.linkProgram(p);
+    return p;
+  }
 
   function ensureCanvas(){
     if(canvas)return;
     canvas=document.getElementById('snow-canvas');
     if(!canvas)return;
-    ctx=canvas.getContext('2d');
+    gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true})||
+       canvas.getContext('experimental-webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
+    if(!gl)return;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+
+    layerProg=link(
+      `attribute vec2 aPos;attribute float aSlope;attribute float aDepth;
+       uniform vec2 uRes;varying float vSlope;varying float vDepth;
+       void main(){
+         vec2 c=vec2(aPos.x/uRes.x*2.0-1.0,1.0-aPos.y/uRes.y*2.0);
+         gl_Position=vec4(c,0.0,1.0);
+         vSlope=aSlope;vDepth=aDepth;
+       }`,
+      `precision mediump float;varying float vSlope;varying float vDepth;uniform float uTime;
+       void main(){
+         float t=clamp(vDepth/120.0,0.0,1.0);
+         vec3 top=vec3(0.98,0.99,1.0);
+         vec3 base=vec3(0.78,0.84,0.92);
+         vec3 col=mix(top,base,t);
+         col+=clamp(vSlope*1.4,-0.12,0.18);
+         float sparkle=sin(gl_FragCoord.x*0.15+uTime*2.0)*sin(gl_FragCoord.x*0.037-uTime*0.9);
+         col+=max(sparkle,0.0)*0.05*(1.0-t*0.6);
+         gl_FragColor=vec4(col,0.95);
+       }`
+    );
+    layerLoc={
+      aPos:gl.getAttribLocation(layerProg,'aPos'),
+      aSlope:gl.getAttribLocation(layerProg,'aSlope'),
+      aDepth:gl.getAttribLocation(layerProg,'aDepth'),
+      uRes:gl.getUniformLocation(layerProg,'uRes'),
+      uTime:gl.getUniformLocation(layerProg,'uTime')
+    };
+    layerBuf=gl.createBuffer();
+
+    flakeProg=link(
+      `attribute vec2 aPos;attribute vec2 aLocal;uniform vec2 uRes;varying vec2 vLocal;
+       void main(){
+         vec2 c=vec2(aPos.x/uRes.x*2.0-1.0,1.0-aPos.y/uRes.y*2.0);
+         gl_Position=vec4(c,0.0,1.0);vLocal=aLocal;
+       }`,
+      `precision mediump float;varying vec2 vLocal;
+       void main(){
+         float d=length(vLocal);
+         float a=1.0-smoothstep(0.55,1.0,d);
+         gl_FragColor=vec4(1.0,1.0,1.0,a*0.92);
+       }`
+    );
+    flakeProg.loc={
+      aPos:gl.getAttribLocation(flakeProg,'aPos'),
+      aLocal:gl.getAttribLocation(flakeProg,'aLocal'),
+      uRes:gl.getUniformLocation(flakeProg,'uRes')
+    };
+    flakePosBuf=gl.createBuffer();
+    flakePosArr=new Float32Array(MAX_PARTICLES*4*4); // 4 wierzch. * (x,y,lx,ly)
+    gl.bindBuffer(gl.ARRAY_BUFFER,flakePosBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,flakePosArr.byteLength,gl.STREAM_DRAW);
+
+    const idx=new Uint16Array(MAX_PARTICLES*6);
+    for(let i=0;i<MAX_PARTICLES;i++){
+      const o=i*4,b=i*6;
+      idx[b]=o;idx[b+1]=o+1;idx[b+2]=o+2;
+      idx[b+3]=o+2;idx[b+4]=o+1;idx[b+5]=o+3;
+    }
+    flakeIdxBuf=gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,flakeIdxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);
+
     window.addEventListener('resize',resize);
     window.addEventListener('mousemove',e=>{if(active)shovelAt(e.clientX,e.clientY);});
     window.addEventListener('touchmove',e=>{if(active&&e.touches[0])shovelAt(e.touches[0].clientX,e.touches[0].clientY);},{passive:true});
   }
 
   function resize(){
-    if(!canvas)return;
+    if(!canvas||!gl)return;
     dpr=Math.min(window.devicePixelRatio||1,2);
     canvas.width=window.innerWidth*dpr;
     canvas.height=window.innerHeight*dpr;
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+    gl.viewport(0,0,canvas.width,canvas.height);
     cols=Math.ceil(window.innerWidth/colW)+1;
     const old=heightMap;
     heightMap=new Float32Array(cols);
+    slopeMap=new Float32Array(cols);
     if(old)heightMap.set(old.subarray(0,Math.min(old.length,cols)));
+    layerVerts=new Float32Array(cols*2*4);
   }
 
   function currentMaxLayer(){
@@ -479,6 +568,7 @@ const SnowFX=(()=>{
   }
 
   function shovelAt(mx,my){
+    if(!cols)return;
     const radius=42;
     const c0=Math.max(0,Math.floor((mx-radius)/colW));
     const c1=Math.min(cols-1,Math.ceil((mx+radius)/colW));
@@ -509,32 +599,63 @@ const SnowFX=(()=>{
     });
   }
 
-  function drawLayer(){
+  function settleSlope(){
     if(!cols)return;
-    ctx.beginPath();
-    ctx.moveTo(0,window.innerHeight);
-    ctx.lineTo(0,window.innerHeight-heightMap[0]);
-    for(let c=1;c<cols;c++){
-      const x=c*colW,y=window.innerHeight-heightMap[c];
-      const px=(c-0.5)*colW,py=window.innerHeight-((heightMap[c-1]+heightMap[c])/2);
-      ctx.quadraticCurveTo(px,py,x,y);
+    for(let c=1;c<cols-1;c++)slopeMap[c]=heightMap[c+1]-heightMap[c-1];
+  }
+
+  function drawLayer(ts){
+    if(!cols)return;
+    const H=window.innerHeight;
+    for(let c=0;c<cols;c++){
+      const x=c*colW,y=H-heightMap[c],s=slopeMap[c]*0.1,o=c*8;
+      layerVerts[o]=x;layerVerts[o+1]=y;layerVerts[o+2]=s;layerVerts[o+3]=0;
+      layerVerts[o+4]=x;layerVerts[o+5]=H;layerVerts[o+6]=s;layerVerts[o+7]=heightMap[c];
     }
-    ctx.lineTo(window.innerWidth,window.innerHeight);
-    ctx.closePath();
-    ctx.fillStyle='rgba(255,255,255,.94)';
-    ctx.fill();
-    ctx.strokeStyle='rgba(200,220,255,.5)';
-    ctx.lineWidth=2;
-    ctx.stroke();
+    gl.useProgram(layerProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER,layerBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,layerVerts,gl.STREAM_DRAW);
+    gl.enableVertexAttribArray(layerLoc.aPos);
+    gl.vertexAttribPointer(layerLoc.aPos,2,gl.FLOAT,false,16,0);
+    gl.enableVertexAttribArray(layerLoc.aSlope);
+    gl.vertexAttribPointer(layerLoc.aSlope,1,gl.FLOAT,false,16,8);
+    gl.enableVertexAttribArray(layerLoc.aDepth);
+    gl.vertexAttribPointer(layerLoc.aDepth,1,gl.FLOAT,false,16,12);
+    gl.uniform2f(layerLoc.uRes,window.innerWidth,window.innerHeight);
+    gl.uniform1f(layerLoc.uTime,ts/1000);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,cols*2);
+  }
+
+  function drawFlakes(){
+    const n=particles.length;
+    for(let i=0;i<n;i++){
+      const p=particles[i],o=i*16,r=p.r;
+      flakePosArr[o]=p.x-r;   flakePosArr[o+1]=p.y-r; flakePosArr[o+2]=-1;flakePosArr[o+3]=-1;
+      flakePosArr[o+4]=p.x+r; flakePosArr[o+5]=p.y-r; flakePosArr[o+6]=1; flakePosArr[o+7]=-1;
+      flakePosArr[o+8]=p.x-r; flakePosArr[o+9]=p.y+r; flakePosArr[o+10]=-1;flakePosArr[o+11]=1;
+      flakePosArr[o+12]=p.x+r;flakePosArr[o+13]=p.y+r;flakePosArr[o+14]=1; flakePosArr[o+15]=1;
+    }
+    gl.useProgram(flakeProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER,flakePosBuf);
+    if(n>0)gl.bufferSubData(gl.ARRAY_BUFFER,0,flakePosArr.subarray(0,n*16));
+    gl.enableVertexAttribArray(flakeProg.loc.aPos);
+    gl.vertexAttribPointer(flakeProg.loc.aPos,2,gl.FLOAT,false,16,0);
+    gl.enableVertexAttribArray(flakeProg.loc.aLocal);
+    gl.vertexAttribPointer(flakeProg.loc.aLocal,2,gl.FLOAT,false,16,8);
+    gl.uniform2f(flakeProg.loc.uRes,window.innerWidth,window.innerHeight);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,flakeIdxBuf);
+    if(n>0)gl.drawElements(gl.TRIANGLES,n*6,gl.UNSIGNED_SHORT,0);
   }
 
   function tick(ts){
     if(!lastFrameTs)lastFrameTs=ts;
     const dt=Math.min(.05,(ts-lastFrameTs)/1000);
     lastFrameTs=ts;
-    ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
 
-    if(active&&!fadingOut&&ts-lastSpawnTs>10&&particles.length<MAX_PARTICLES){
+    gl.clearColor(0,0,0,0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    if(active&&!fadingOut&&ts-lastSpawnTs>(1000/90)&&particles.length<MAX_PARTICLES){
       lastSpawnTs=ts;
       spawnParticle();
     }
@@ -551,14 +672,9 @@ const SnowFX=(()=>{
       return true;
     });
 
-    ctx.fillStyle='#fff';
-    particles.forEach(p=>{
-      ctx.beginPath();
-      ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
-      ctx.fill();
-    });
-
-    drawLayer();
+    settleSlope();
+    drawLayer(ts);
+    drawFlakes();
 
     if(active||particles.length||heightMap?.some(h=>h>0.5)){
       rafId=requestAnimationFrame(tick);
@@ -569,7 +685,7 @@ const SnowFX=(()=>{
 
   function start(){
     ensureCanvas();
-    if(!canvas)return;
+    if(!canvas||!gl)return;
     resize();
     active=true;fadingOut=false;
     activatedAt=Date.now();
