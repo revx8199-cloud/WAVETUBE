@@ -662,7 +662,7 @@ const RainFX=(()=>{
   // sygnał powyżej 100% (tu: x3.4) zamiast ograniczać się do natywnego stropu.
   let audioEl=null,audioFadeId=null;
   let audioCtx=null,audioSource=null,audioGain=null;
-  const AUDIO_TARGET_GAIN=3.4;
+  const AUDIO_TARGET_GAIN=6.5;
 
   function ensureAudioGraph(){
     if(audioGain||!audioEl)return;
