@@ -3,7 +3,7 @@
 // ── JĘZYK / i18n ─────────────────────────────────────────────────────────
 const TRANSLATIONS={
   pl:{
-    theme_label:'Motyw',theme_dark:'Ciemny',theme_light:'Jasny',
+    theme_label:'Motyw',theme_dark:'Ciemny',theme_light:'Jasny',theme_toast_dark:'Ciemny motyw włączony',theme_toast_light:'Jasny motyw włączony',
     nav_home:'Strona główna',nav_shorts:'Shorts',nav_trending:'Popularne',nav_you:'Ty',
     nav_mychannel:'Mój kanał',nav_subs:'Moje subskrypcje',nav_history:'Historia oglądania',
     nav_messages:'Wiadomości',nav_subscriptions:'Subskrypcje',nav_announcements:'Ogłoszenia',nav_saved:'Zapisane filmy',nav_watchlater:'Obejrzę później',
@@ -147,7 +147,7 @@ const TRANSLATIONS={
     announce_load_error:'Nie udało się wczytać ogłoszeń',announce_empty:'Brak ogłoszeń',announce_empty_sub:'Tutaj pojawią się wiadomości od twórcy WaveTube'
   },
   en:{
-    theme_label:'Theme',theme_dark:'Dark',theme_light:'Light',
+    theme_label:'Theme',theme_dark:'Dark',theme_light:'Light',theme_toast_dark:'Dark theme enabled',theme_toast_light:'Light theme enabled',
     nav_home:'Home',nav_shorts:'Shorts',nav_trending:'Trending',nav_you:'You',
     nav_mychannel:'My channel',nav_subs:'My subscriptions',nav_history:'Watch history',
     nav_messages:'Messages',nav_subscriptions:'Subscriptions',nav_announcements:'Announcements',nav_saved:'Saved videos',nav_watchlater:'Watch later',
@@ -291,7 +291,7 @@ const TRANSLATIONS={
     announce_load_error:'Failed to load announcements',announce_empty:'No announcements',announce_empty_sub:'Messages from the WaveTube creator will appear here'
   },
   es:{
-    theme_label:'Tema',theme_dark:'Oscuro',theme_light:'Claro',
+    theme_label:'Tema',theme_dark:'Oscuro',theme_light:'Claro',theme_toast_dark:'Tema oscuro activado',theme_toast_light:'Tema claro activado',
     nav_home:'Inicio',nav_shorts:'Shorts',nav_trending:'Tendencias',nav_you:'Tú',
     nav_mychannel:'Mi canal',nav_subs:'Mis suscripciones',nav_history:'Historial',
     nav_messages:'Mensajes',nav_subscriptions:'Suscripciones',nav_announcements:'Anuncios',nav_saved:'Vídeos guardados',nav_watchlater:'Ver más tarde',
@@ -467,7 +467,7 @@ const TRANSLATIONS={
     voice_play:'Reproducir',voice_msg_btn:'Mensaje de voz',voice_msg_preview:'Mensaje de voz',msg_reaction_more:'Más emojis',vip_banner_gallery_btn:'Banners prediseñados',vip_banner_gallery_title:'🎨 Banners prediseñados VIP',vip_banner_gallery_desc:'Un banner único y generado — con un solo clic, sin subir ninguna imagen.',photo_label:'Foto',call_btn_tooltip:'Llamar',emoji_tooltip:'Emojis',send_photo_tooltip:'Enviar foto',call_camera_tooltip:'Cámara',notif_cleared_toast:'Notificaciones borradas',toast_link_copied:'¡Enlace copiado!',toast_video_updated:'Vídeo actualizado',prompt_copy_link:'Copiar:',vote_singular:'voto',vote_plural:'votos',watched_at_label:'Visto'
   },
   ru:{
-    theme_label:'Тема',theme_dark:'Тёмная',theme_light:'Светлая',
+    theme_label:'Тема',theme_dark:'Тёмная',theme_light:'Светлая',theme_toast_dark:'Тёмная тема включена',theme_toast_light:'Светлая тема включена',
     nav_home:'Главная',nav_shorts:'Shorts',nav_trending:'В тренде',nav_you:'Вы',
     nav_mychannel:'Мой канал',nav_subs:'Мои подписки',nav_history:'История просмотров',
     nav_messages:'Сообщения',nav_subscriptions:'Подписки',nav_announcements:'Объявления',nav_saved:'Сохранённые',nav_watchlater:'Посмотреть позже',

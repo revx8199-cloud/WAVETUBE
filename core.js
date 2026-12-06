@@ -83,11 +83,17 @@ function applyTheme(){
   document.documentElement.classList.toggle('light-mode',theme==='light');
 }
 
+const THEME_TOAST_ICON={
+  dark:'<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-left:4px"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" fill="currentColor"/></svg>',
+  light:'<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-left:4px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg>'
+};
+
 function setTheme(theme){
   localStorage.setItem('wt_theme',theme);
   applyTheme();
   updateThemeButtons();
-  toast(theme==='light'?'Jasny motyw włączony ☀️':'Ciemny motyw włączony 🌙');
+  const key=theme==='light'?'light':'dark';
+  toast(t(theme==='light'?'theme_toast_light':'theme_toast_dark')+THEME_TOAST_ICON[key],true);
 }
 
 function updateThemeButtons(){
