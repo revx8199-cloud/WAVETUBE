@@ -1364,17 +1364,20 @@ async function loadSavedVideos(){
   savedVideoIds=new Set((data||[]).map(r=>String(r.video_id)));
 }
 
+const TOAST_ICON_SAVE='<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-left:4px" fill="currentColor"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"/></svg>';
+const TOAST_ICON_CLOCK='<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-left:4px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>';
+
 async function toggleSaveVideo(videoId){
-  if(!currentUser){toast('Zaloguj się żeby zapisywać filmy!');return;}
+  if(!currentUser){toast(t('saved_login'));return;}
   const idStr=String(videoId);
   if(savedVideoIds.has(idStr)){
     await sb.from('saved_videos').delete().eq('user_id',currentUser.id).eq('video_id',idStr);
     savedVideoIds.delete(idStr);
-    toast('Usunięto z zapisanych');
+    toast(t('save_removed_toast'));
   } else {
     await sb.from('saved_videos').insert([{user_id:currentUser.id,video_id:idStr}]);
     savedVideoIds.add(idStr);
-    toast(t('save_added_label')+'! 💾');
+    toast(t('save_added_label')+'!'+TOAST_ICON_SAVE,true);
   }
   updateSaveButtonUI(videoId);
 }
@@ -1433,7 +1436,7 @@ async function toggleWatchLater(videoId){
   } else {
     await sb.from('watch_later').insert([{user_id:currentUser.id,video_id:idStr}]);
     watchLaterIds.add(idStr);
-    toast(t('wl_added_toast'));
+    toast(t('wl_added_toast')+TOAST_ICON_CLOCK,true);
   }
   updateWatchLaterButtonUI(videoId);
 }
