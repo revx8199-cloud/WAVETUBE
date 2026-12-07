@@ -184,13 +184,13 @@ function postCardHtml(p,isOwner,likedPosts){
         ${renderPostImages(p)}
         ${p.poll?renderPoll(p):''}
         <div class="post-actions">
-          <button class="post-btn${isLiked?' liked':''}" onclick="likePost(${p.id})">
+          <button id="plike-${p.id}" class="post-btn${isLiked?' liked':''}" onclick="likePost(${p.id})">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
-            ${p.likes||0}
+            <span class="pcnt" id="plikec-${p.id}">${p.likes||0}</span>
           </button>
-          <button class="post-btn${isDisliked?' liked':''}" onclick="dislikePost(${p.id})">
+          <button id="pdislike-${p.id}" class="post-btn${isDisliked?' liked':''}" onclick="dislikePost(${p.id})">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"/></svg>
-            ${p.dislikes||0}
+            <span class="pcnt" id="pdislikec-${p.id}">${p.dislikes||0}</span>
           </button>
           <button class="post-btn" onclick="togglePostComments('${jsesc(p.id)}')">
             💬 ${(p.comments||[]).length}
@@ -340,26 +340,71 @@ async function postPostReply(postId,ci){
   const rp=document.getElementById(`preplies-${postId}-${ci}`);if(rp)rp.style.display='block';
 }
 
+// Optymistyczny update w miejscu (bez przeładowania całej listy postów) +
+// animacja pop na ikonie/liczniku, tak jak przy lajkowaniu filmu.
+function postPop(postId,which){
+  const btn=document.getElementById((which==='like'?'plike-':'pdislike-')+postId);
+  const cnt=document.getElementById((which==='like'?'plikec-':'pdislikec-')+postId);
+  if(btn){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop');setTimeout(()=>btn.classList.remove('pop'),320);}
+  if(cnt){cnt.classList.remove('pop');void cnt.offsetWidth;cnt.classList.add('pop');setTimeout(()=>cnt.classList.remove('pop'),300);}
+}
+
 async function likePost(postId){
   const likedPosts=new Set(JSON.parse(localStorage.getItem('liked_posts')||'[]'));
   const dislikedPosts=new Set(JSON.parse(localStorage.getItem('disliked_posts')||'[]'));
-  const delta=likedPosts.has(String(postId))?-1:1;
+  const wasLiked=likedPosts.has(String(postId));
+  const wasDisliked=dislikedPosts.has(String(postId));
+  const delta=wasLiked?-1:1;
   if(delta<0)likedPosts.delete(String(postId));else{likedPosts.add(String(postId));dislikedPosts.delete(String(postId));}
   localStorage.setItem('liked_posts',JSON.stringify([...likedPosts]));
   localStorage.setItem('disliked_posts',JSON.stringify([...dislikedPosts]));
+
+  const p=currentPostsCache.find(x=>String(x.id)===String(postId));
+  if(p){
+    p.likes=Math.max(0,(p.likes||0)+delta);
+    if(!wasLiked&&wasDisliked)p.dislikes=Math.max(0,(p.dislikes||0)-1);
+  }
+  const likeBtn=document.getElementById('plike-'+postId),likeCnt=document.getElementById('plikec-'+postId);
+  const disBtn=document.getElementById('pdislike-'+postId),disCnt=document.getElementById('pdislikec-'+postId);
+  if(likeBtn)likeBtn.classList.toggle('liked',!wasLiked);
+  if(likeCnt&&p)likeCnt.textContent=p.likes;
+  if(!wasLiked&&wasDisliked){
+    if(disBtn)disBtn.classList.remove('liked');
+    if(disCnt&&p)disCnt.textContent=p.dislikes;
+  }
+  if(!wasLiked)postPop(postId,'like');
+
   await sb.rpc('toggle_post_like',{p_id:postId,p_delta:delta});
-  renderPosts();
+  if(!wasLiked&&wasDisliked)await sb.rpc('toggle_post_dislike',{p_id:postId,p_delta:-1});
 }
 
 async function dislikePost(postId){
   const likedPosts=new Set(JSON.parse(localStorage.getItem('liked_posts')||'[]'));
   const dislikedPosts=new Set(JSON.parse(localStorage.getItem('disliked_posts')||'[]'));
-  const delta=dislikedPosts.has(String(postId))?-1:1;
+  const wasDisliked=dislikedPosts.has(String(postId));
+  const wasLiked=likedPosts.has(String(postId));
+  const delta=wasDisliked?-1:1;
   if(delta<0)dislikedPosts.delete(String(postId));else{dislikedPosts.add(String(postId));likedPosts.delete(String(postId));}
   localStorage.setItem('liked_posts',JSON.stringify([...likedPosts]));
   localStorage.setItem('disliked_posts',JSON.stringify([...dislikedPosts]));
+
+  const p=currentPostsCache.find(x=>String(x.id)===String(postId));
+  if(p){
+    p.dislikes=Math.max(0,(p.dislikes||0)+delta);
+    if(!wasDisliked&&wasLiked)p.likes=Math.max(0,(p.likes||0)-1);
+  }
+  const disBtn=document.getElementById('pdislike-'+postId),disCnt=document.getElementById('pdislikec-'+postId);
+  const likeBtn=document.getElementById('plike-'+postId),likeCnt=document.getElementById('plikec-'+postId);
+  if(disBtn)disBtn.classList.toggle('liked',!wasDisliked);
+  if(disCnt&&p)disCnt.textContent=p.dislikes;
+  if(!wasDisliked&&wasLiked){
+    if(likeBtn)likeBtn.classList.remove('liked');
+    if(likeCnt&&p)likeCnt.textContent=p.likes;
+  }
+  if(!wasDisliked)postPop(postId,'dislike');
+
   await sb.rpc('toggle_post_dislike',{p_id:postId,p_delta:delta});
-  renderPosts();
+  if(!wasDisliked&&wasLiked)await sb.rpc('toggle_post_like',{p_id:postId,p_delta:-1});
 }
 
 async function addPostComment(postId){
