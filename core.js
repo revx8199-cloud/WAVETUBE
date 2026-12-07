@@ -1526,13 +1526,13 @@ function renderAnnouncementCard(a){
     ${a.image?`<img src="${esc(a.image)}" style="width:100%;max-height:360px;object-fit:cover;border-radius:10px;margin-bottom:12px;display:block">`:''}
     ${a.poll?renderAnnouncementPoll(a):''}
     <div style="display:flex;align-items:center;gap:14px;margin-top:12px">
-      <button onclick="voteAnnouncement(${a.id},'like')" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:${myVote==='like'?'#3ea6ff':'#aaa'};cursor:pointer;font-size:13px">
+      <button id="ann-like-${a.id}" class="post-btn" onclick="voteAnnouncement(${a.id},'like')" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:${myVote==='like'?'#3ea6ff':'#aaa'};cursor:pointer;font-size:13px">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
-        ${likes}
+        <span class="pcnt" id="ann-likec-${a.id}">${likes}</span>
       </button>
-      <button onclick="voteAnnouncement(${a.id},'dislike')" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:${myVote==='dislike'?'#ff6b6b':'#aaa'};cursor:pointer;font-size:13px">
+      <button id="ann-dislike-${a.id}" class="post-btn" onclick="voteAnnouncement(${a.id},'dislike')" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:${myVote==='dislike'?'#ff6b6b':'#aaa'};cursor:pointer;font-size:13px">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="transform:scaleX(-1) scaleY(-1)"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
-        ${dislikes}
+        <span class="pcnt" id="ann-dislikec-${a.id}">${dislikes}</span>
       </button>
       <button onclick="toggleAnnouncementComments(${a.id})" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:13px">
         💬 ${comments.length}
@@ -1613,14 +1613,39 @@ function toggleAnnouncementComments(id){
   if(el)el.style.display=el.style.display==='none'?'block':'none';
 }
 
+function updateAnnouncementButtons(id,a){
+  if(!a)return;
+  const myVote=currentUser?(a.voters||{})[currentUser.id]:null;
+  const lb=document.getElementById('ann-like-'+id),lc=document.getElementById('ann-likec-'+id);
+  const db=document.getElementById('ann-dislike-'+id),dc=document.getElementById('ann-dislikec-'+id);
+  if(lb)lb.style.color=myVote==='like'?'#3ea6ff':'#aaa';
+  if(db)db.style.color=myVote==='dislike'?'#ff6b6b':'#aaa';
+  if(lc)lc.textContent=a.likes||0;
+  if(dc)dc.textContent=a.dislikes||0;
+}
+
 async function voteAnnouncement(id,type){
   if(!currentUser){toast('Zaloguj się żeby ocenić!');return;}
   const a=announcementsCache.find(x=>x.id===id);
   if(!a)return;
+  a.voters=a.voters||{};
+  const prev=a.voters[currentUser.id];
+  const removing=prev===type;
+  if(removing){
+    delete a.voters[currentUser.id];
+    a[type+'s']=Math.max(0,(a[type+'s']||0)-1);
+  }else{
+    if(prev)a[prev+'s']=Math.max(0,(a[prev+'s']||0)-1);
+    a.voters[currentUser.id]=type;
+    a[type+'s']=(a[type+'s']||0)+1;
+  }
+  updateAnnouncementButtons(id,a);
+  if(!removing)animateLikeButton('ann-'+type+'-'+id,'ann-'+type+'c-'+id);
+
   const{error}=await sb.rpc('vote_announcement',{p_id:id,p_type:type});
-  if(error){toast('Błąd: '+error.message);return;}
+  if(error){toast('Błąd: '+error.message);await refreshAnnouncementRow(id);updateAnnouncementButtons(id,announcementsCache.find(x=>x.id===id));return;}
   await refreshAnnouncementRow(id);
-  renderAnnouncementsList();
+  updateAnnouncementButtons(id,announcementsCache.find(x=>x.id===id));
 }
 
 async function addAnnouncementComment(id){
@@ -1886,11 +1911,11 @@ async function renderC(){
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
-          <button onclick="likeComment(${i})" style="display:flex;align-items:center;gap:4px;background:none;border:none;color:${liked?'var(--text-primary)':'#aaa'};cursor:pointer;font-size:12px;padding:4px 8px;border-radius:16px;transition:background .1s" onmouseover="this.style.background='var(--border-soft)'" onmouseout="this.style.background='none'">
+          <button id="clike-${i}" class="post-btn" onclick="likeComment(${i})" style="display:flex;align-items:center;gap:4px;background:none;border:none;color:${liked?'var(--text-primary)':'#aaa'};cursor:pointer;font-size:12px;padding:4px 8px;border-radius:16px;transition:background .1s" onmouseover="this.style.background='var(--border-soft)'" onmouseout="this.style.background='none'">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="${liked?'currentColor':'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
-            ${likes>0?likes:''}
+            <span class="pcnt" id="clikec-${i}">${likes>0?likes:''}</span>
           </button>
-          <button onclick="dislikeComment(${i})" style="display:flex;align-items:center;gap:4px;background:none;border:none;color:${disliked?'var(--text-primary)':'#aaa'};cursor:pointer;font-size:12px;padding:4px 8px;border-radius:16px;transition:background .1s" onmouseover="this.style.background='var(--border-soft)'" onmouseout="this.style.background='none'">
+          <button id="cdislike-${i}" class="post-btn" onclick="dislikeComment(${i})" style="display:flex;align-items:center;gap:4px;background:none;border:none;color:${disliked?'var(--text-primary)':'#aaa'};cursor:pointer;font-size:12px;padding:4px 8px;border-radius:16px;transition:background .1s" onmouseover="this.style.background='var(--border-soft)'" onmouseout="this.style.background='none'">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="${disliked?'currentColor':'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"/></svg>
           </button>
           <button onclick="toggleReplyForm(${i})" style="background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:12px;font-weight:600;padding:4px 8px;border-radius:16px" onmouseover="this.style.background='var(--border-soft)';this.style.color='#fff'" onmouseout="this.style.background='none';this.style.color='#aaa'">${t('btn_reply')}</button>
@@ -1962,6 +1987,16 @@ function toggleReplies(i){
   el.style.display=el.style.display==='none'?'block':'none';
 }
 
+// Update w miejscu (bez renderC(), czyli bez przerysowania całej listy
+// komentarzy) + animacja pop (ta sama co w postach/ogłoszeniach).
+function updateCommentLikeUI(i,liked,disliked,likes){
+  const lb=document.getElementById('clike-'+i),lc=document.getElementById('clikec-'+i);
+  const db=document.getElementById('cdislike-'+i);
+  if(lb){lb.style.color=liked?'var(--text-primary)':'#aaa';const s=lb.querySelector('svg');if(s)s.setAttribute('fill',liked?'currentColor':'none');}
+  if(lc)lc.textContent=likes>0?likes:'';
+  if(db){db.style.color=disliked?'var(--text-primary)':'#aaa';const s=db.querySelector('svg');if(s)s.setAttribute('fill',disliked?'currentColor':'none');}
+}
+
 async function likeComment(index){
   if(!currentUser){toast('Zaloguj się żeby polubić!');return;}
   if(!cur)return;
@@ -1972,13 +2007,15 @@ async function likeComment(index){
   const c=sortedList[index];
   if(!c)return;
   const origIdx=(cur.comments||[]).findIndex(x=>x.user===c.user&&x.text===c.text&&x.time===c.time);
-  if(liked.has(cid)){liked.delete(cid);cur.comments[origIdx].likes=Math.max(0,(cur.comments[origIdx].likes||0)-1);}
+  const wasLiked=liked.has(cid);
+  if(wasLiked){liked.delete(cid);cur.comments[origIdx].likes=Math.max(0,(cur.comments[origIdx].likes||0)-1);}
   else{liked.add(cid);cur.comments[origIdx].likes=(cur.comments[origIdx].likes||0)+1;disliked.delete(cid);}
   localStorage.setItem('liked_comments',JSON.stringify([...liked]));
   localStorage.setItem('disliked_comments',JSON.stringify([...disliked]));
+  updateCommentLikeUI(index,liked.has(cid),disliked.has(cid),cur.comments[origIdx].likes);
+  if(!wasLiked)animateLikeButton('clike-'+index,'clikec-'+index);
   await sb.rpc('set_comment_likes',{v_id:cur.id,c_index:origIdx,new_likes:cur.comments[origIdx].likes});
   const v=videos.find(x=>x.id===cur.id);if(v)v.comments=cur.comments;
-  renderC();
 }
 
 async function dislikeComment(index){
@@ -1991,11 +2028,14 @@ async function dislikeComment(index){
   const c=sortedList[index];
   if(!c)return;
   const origIdx=(cur.comments||[]).findIndex(x=>x.user===c.user&&x.text===c.text&&x.time===c.time);
-  if(disliked.has(cid)){disliked.delete(cid);}
+  const wasDisliked=disliked.has(cid);
+  if(wasDisliked){disliked.delete(cid);}
   else{disliked.add(cid);liked.delete(cid);cur.comments[origIdx].likes=Math.max(0,(cur.comments[origIdx].likes||0)-(liked.has(cid)?1:0));}
   localStorage.setItem('liked_comments',JSON.stringify([...liked]));
   localStorage.setItem('disliked_comments',JSON.stringify([...disliked]));
-  renderC();
+  updateCommentLikeUI(index,liked.has(cid),disliked.has(cid),cur.comments[origIdx].likes);
+  if(!wasDisliked)animateLikeButton('cdislike-'+index,null);
+  const v=videos.find(x=>x.id===cur.id);if(v)v.comments=cur.comments;
 }
 
 async function postReply(index){

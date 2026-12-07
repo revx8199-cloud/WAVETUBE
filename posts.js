@@ -361,11 +361,17 @@ function spawnPostBurst(btn){
   }
 }
 
-function postPop(postId,which){
-  const btn=document.getElementById((which==='like'?'plike-':'pdislike-')+postId);
-  const cnt=document.getElementById((which==='like'?'plikec-':'pdislikec-')+postId);
+// Generyczna animacja pop (ikona+licznik+burst) - używana też przez
+// ogłoszenia (core.js) i komentarze (videos.js), żeby nie powielać kodu.
+function animateLikeButton(btnId,cntId){
+  const btn=document.getElementById(btnId);
+  const cnt=cntId?document.getElementById(cntId):null;
   if(btn){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop');spawnPostBurst(btn);setTimeout(()=>btn.classList.remove('pop'),450);}
   if(cnt){cnt.classList.remove('pop');void cnt.offsetWidth;cnt.classList.add('pop');setTimeout(()=>cnt.classList.remove('pop'),300);}
+}
+
+function postPop(postId,which){
+  animateLikeButton((which==='like'?'plike-':'pdislike-')+postId,(which==='like'?'plikec-':'pdislikec-')+postId);
 }
 
 async function likePost(postId){
