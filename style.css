@@ -183,9 +183,8 @@ img.emoji{height:1.15em;width:1.15em;margin:0 .05em 0 .1em;vertical-align:-0.2em
 .like-btn{border-radius:20px 0 0 20px;padding:9px 16px;background:transparent;border:none;color:var(--text-primary);cursor:pointer;display:flex;align-items:center;gap:6px;font-size:13px}
 .like-btn svg,.dislike-btn svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .18s}
 .like-btn.liked svg,.dislike-btn.liked svg{fill:currentColor;stroke:none}
-.like-btn.pop svg,.dislike-btn.pop svg,.post-btn.pop svg{animation:likePop .32s cubic-bezier(.34,1.56,.64,1)}
+.like-btn.pop svg,.dislike-btn.pop svg{animation:likePop .32s cubic-bezier(.34,1.56,.64,1)}
 .post-btn .pcnt{display:inline-block;transition:transform .15s}
-.post-btn .pcnt.pop{animation:likePop .3s cubic-bezier(.34,1.56,.64,1)}
 @keyframes likePop{0%{transform:scale(1)}45%{transform:scale(1.4)}100%{transform:scale(1)}}
 #lc{display:inline-block;transition:transform .15s}
 #lc.pop{animation:countPop .3s ease}
@@ -309,9 +308,18 @@ hr{border:none;border-top:1px solid var(--border-soft);margin:20px 0}
 #post-img-lightbox .plb-next{right:16px}
 #post-img-lightbox .plb-count{margin-top:10px;color:var(--text-secondary);font-size:13px}
 .post-actions{display:flex;gap:12px;align-items:center}
-.post-btn{background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:13px;display:flex;align-items:center;gap:5px;padding:6px 10px;border-radius:20px}
+.post-btn{position:relative;overflow:visible;background:none;border:none;color:var(--text-secondary);cursor:pointer;font-size:13px;display:flex;align-items:center;gap:5px;padding:6px 10px;border-radius:20px;transition:background .15s}
 .post-btn:hover{background:var(--border-soft);color:var(--text-primary)}
 .post-btn.liked{color:#3ea6ff}
+.post-btn.pop{animation:postBtnBg .45s ease}
+.post-btn.pop svg{animation:postIconPop .45s cubic-bezier(.22,1.8,.4,1)}
+@keyframes postBtnBg{0%{background:color-mix(in srgb,currentColor 22%,transparent)}100%{background:transparent}}
+@keyframes postIconPop{0%{transform:scale(1) rotate(0)}30%{transform:scale(1.55) rotate(-8deg)}55%{transform:scale(.85) rotate(4deg)}75%{transform:scale(1.12) rotate(-2deg)}100%{transform:scale(1) rotate(0)}}
+.post-btn .pcnt.pop{animation:likePop .3s cubic-bezier(.34,1.56,.64,1)}
+.post-like-ring{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid currentColor;pointer-events:none;opacity:.7;animation:postRing .5s ease-out forwards}
+@keyframes postRing{0%{transform:scale(.3);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+.post-like-particle{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:currentColor;pointer-events:none;animation:postParticleFly .55s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes postParticleFly{0%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(var(--px),var(--py)) scale(0);opacity:0}}
 .add-post-btn{background:#cc0000;border:none;color:var(--text-primary);padding:8px 18px;border-radius:20px;cursor:pointer;font-size:13px;font-weight:700;margin:0 24px 16px}
 
 /* NOTIFICATIONS */

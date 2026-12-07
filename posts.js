@@ -342,10 +342,29 @@ async function postPostReply(postId,ci){
 
 // Optymistyczny update w miejscu (bez przeładowania całej listy postów) +
 // animacja pop na ikonie/liczniku, tak jak przy lajkowaniu filmu.
+function spawnPostBurst(btn){
+  if(!btn)return;
+  const ring=document.createElement('div');
+  ring.className='post-like-ring';
+  btn.appendChild(ring);
+  setTimeout(()=>ring.remove(),520);
+  const n=6;
+  for(let i=0;i<n;i++){
+    const particle=document.createElement('div');
+    particle.className='post-like-particle';
+    const angle=(Math.PI*2/n)*i+Math.random()*.4;
+    const dist=18+Math.random()*10;
+    particle.style.setProperty('--px',(Math.cos(angle)*dist)+'px');
+    particle.style.setProperty('--py',(Math.sin(angle)*dist)+'px');
+    btn.appendChild(particle);
+    setTimeout(()=>particle.remove(),600);
+  }
+}
+
 function postPop(postId,which){
   const btn=document.getElementById((which==='like'?'plike-':'pdislike-')+postId);
   const cnt=document.getElementById((which==='like'?'plikec-':'pdislikec-')+postId);
-  if(btn){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop');setTimeout(()=>btn.classList.remove('pop'),320);}
+  if(btn){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop');spawnPostBurst(btn);setTimeout(()=>btn.classList.remove('pop'),450);}
   if(cnt){cnt.classList.remove('pop');void cnt.offsetWidth;cnt.classList.add('pop');setTimeout(()=>cnt.classList.remove('pop'),300);}
 }
 
