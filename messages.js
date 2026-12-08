@@ -327,7 +327,7 @@ function renderChatHeader(){
         <div onclick="deleteConversation()" style="padding:12px 16px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:10px;color:#ff6b6b" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='none'">🗑 ${t('msg_delete_chat')}</div>
         <div class="dropdown-divider"></div>
         ${isBlocked?
-          `<div onclick="unblockUser()" style="padding:12px 16px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:10px" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='none'">✅ ${t('msg_unblock_user')}</div>`
+          `<div onclick="unblockUser()" style="padding:12px 16px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:10px" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='none'"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>${t('msg_unblock_user')}</div>`
           :`<div style="padding:10px 16px 4px;font-size:11px;color:var(--text-tertiary);text-transform:uppercase">${t('msg_block_for')}</div>
           <div onclick="blockUser(24)" style="padding:11px 16px;cursor:pointer;font-size:13px" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='none'">${t('msg_block_24h')}</div>
           <div onclick="blockUser(168)" style="padding:11px 16px;cursor:pointer;font-size:13px" onmouseover="this.style.background='var(--border)'" onmouseout="this.style.background='none'">${t('msg_block_7d')}</div>
@@ -393,7 +393,7 @@ async function unblockUser(){
   renderChatHeader();
   await loadMessages();
   loadConvList();
-  toast('Użytkownik odblokowany ✅');
+  toast(t('msg_user_unblocked_toast')+'<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-left:4px" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>',true);
 }
 
 function msgDayLabel(d){
