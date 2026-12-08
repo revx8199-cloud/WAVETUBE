@@ -331,7 +331,7 @@ async function postPostReply(postId,ci){
   const inp=document.getElementById(`preply-inp-${postId}-${ci}`);
   if(!inp||!inp.value.trim())return;
   const meta=currentUser.user_metadata;
-  const now=new Date().toLocaleString('pl-PL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const now=new Date().toLocaleString(localeCode(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const r={user:getMyDisplayName(),text:inp.value.trim(),time:now,ts:Date.now(),avatar:meta?.avatar_url||'',email:currentUser.email||'',user_id:currentUser.id,emoji_style:myEmojiStyle||''};
   inp.value='';
   await sb.rpc('add_post_comment_reply',{p_id:postId,c_index:ci,r});
@@ -439,7 +439,7 @@ async function addPostComment(postId){
   if(!inp||!inp.value.trim())return;
   if(!commentCooldownOk())return;
   const meta=currentUser.user_metadata;
-  const now=new Date().toLocaleString('pl-PL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const now=new Date().toLocaleString(localeCode(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   const c={user:getMyDisplayName(),text:inp.value.trim(),time:now,ts:Date.now(),col:'#cc0000',avatar:meta?.avatar_url||'',email:currentUser.email||'',user_id:currentUser.id,name_color:myNameColor||'',name_font:myNameFont||'',avatar_frame:myAvatarFrame||'',text_color:myTextColor||'',text_font:myTextFont||'',emoji_style:myEmojiStyle||''};
   await sb.rpc('add_post_comment',{p_id:postId,c});
   renderPosts();

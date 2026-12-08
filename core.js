@@ -2083,7 +2083,8 @@ async function togglePinComment(index){
   const v=videos.find(x=>x.id===cur.id);
   if(v)v.comments=list;
   renderC();
-  toast(list[origIndex].pinned?'Komentarz przypięty 📌':'Komentarz odpięty');
+  const pinIcon='<svg viewBox="0 0 24 24" width="14" height="14" style="vertical-align:-2px;margin-left:4px" fill="currentColor"><path d="M17 4v7l2 3H5l2-3V4h10m0-2H7c-.55 0-1 .45-1 1v1H5v2h1v5.5L4 14v2h7v5h2v-5h7v-2l-2-2.5V6h1V4h-1V3c0-.55-.45-1-1-1z"/></svg>';
+  toast(list[origIndex].pinned?t('cmt_pinned_toast')+pinIcon:t('cmt_unpinned_toast'),true);
 }
 
 async function deleteComment(index){
@@ -2156,7 +2157,7 @@ async function saveEditComment(index){
   cur.comments[origIdx].edited=true;
   const v=videos.find(x=>x.id===cur.id);if(v)v.comments=cur.comments;
   renderC();
-  toast('Komentarz zaktualizowany');
+  toast(t('cmt_updated_toast'));
 }
 
 let lastCommentAt=0;
