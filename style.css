@@ -179,11 +179,13 @@ img.emoji{height:1.15em;width:1.15em;margin:0 .05em 0 .1em;vertical-align:-0.2em
 .mbg.shorts-open .minner{padding-top:44px}
 .abtn{display:flex;align-items:center;gap:6px;background:var(--border-soft);border:none;color:var(--text-primary);padding:9px 16px;border-radius:20px;cursor:pointer;font-size:13px;font-weight:500}
 .abtn:hover{background:#383838}
-.like-group{display:flex;align-items:center;background:var(--border-soft);border-radius:20px;overflow:hidden}
+.like-group{display:flex;align-items:center;background:var(--border-soft);border-radius:20px;overflow:visible}
 .like-btn{border-radius:20px 0 0 20px;padding:9px 16px;background:transparent;border:none;color:var(--text-primary);cursor:pointer;display:flex;align-items:center;gap:6px;font-size:13px}
 .like-btn svg,.dislike-btn svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;transition:transform .18s}
 .like-btn.liked svg,.dislike-btn.liked svg{fill:currentColor;stroke:none}
-.like-btn.pop svg,.dislike-btn.pop svg{animation:likePop .32s cubic-bezier(.34,1.56,.64,1)}
+.like-btn,.dislike-btn,.short-sidebar button{position:relative;overflow:visible}
+.like-btn.pop,.dislike-btn.pop,.short-sidebar button.pop{animation:postBtnBg .45s ease}
+.like-btn.pop svg,.dislike-btn.pop svg,.short-sidebar button.pop svg{animation:postIconPop .45s cubic-bezier(.22,1.8,.4,1)}
 .post-btn .pcnt{display:inline-block;transition:transform .15s}
 @keyframes likePop{0%{transform:scale(1)}45%{transform:scale(1.4)}100%{transform:scale(1)}}
 #lc{display:inline-block;transition:transform .15s}

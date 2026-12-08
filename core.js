@@ -1914,7 +1914,7 @@ async function renderC(){
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">
-          <button id="clike-${i}" class="post-btn" onclick="likeComment(${i})" style="display:flex;align-items:center;gap:4px;background:none;border:none;color:${liked?'var(--text-primary)':'#aaa'};cursor:pointer;font-size:12px;padding:4px 8px;border-radius:16px;transition:background .1s" onmouseover="this.style.background='var(--border-soft)'" onmouseout="this.style.background='none'">
+          <button id="clike-${i}" class="post-btn" onclick="likeComment(${i})" style="display:flex;align-items:center;gap:4px;background:none;border:none;color:${liked?'#3ea6ff':'#aaa'};cursor:pointer;font-size:12px;padding:4px 8px;border-radius:16px;transition:background .1s" onmouseover="this.style.background='var(--border-soft)'" onmouseout="this.style.background='none'">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="${liked?'currentColor':'none'}" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
             <span class="pcnt" id="clikec-${i}">${likes>0?likes:''}</span>
           </button>
@@ -1995,7 +1995,7 @@ function toggleReplies(i){
 function updateCommentLikeUI(i,liked,disliked,likes){
   const lb=document.getElementById('clike-'+i),lc=document.getElementById('clikec-'+i);
   const db=document.getElementById('cdislike-'+i);
-  if(lb){lb.style.color=liked?'var(--text-primary)':'#aaa';const s=lb.querySelector('svg');if(s)s.setAttribute('fill',liked?'currentColor':'none');}
+  if(lb){lb.style.color=liked?'#3ea6ff':'#aaa';const s=lb.querySelector('svg');if(s)s.setAttribute('fill',liked?'currentColor':'none');}
   if(lc)lc.textContent=likes>0?likes:'';
   if(db){db.style.color=disliked?'var(--text-primary)':'#aaa';const s=db.querySelector('svg');if(s)s.setAttribute('fill',disliked?'currentColor':'none');}
 }

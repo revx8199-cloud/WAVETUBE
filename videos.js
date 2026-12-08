@@ -367,6 +367,7 @@ async function toggleShortLike(id,btn){
   const item=btn.closest('.short-item');
   const dbtn=item?.querySelector('.short-sidebar button:nth-child(2)');
   if(dbtn)dbtn.classList.toggle('liked',dislikedSet.has(id));
+  if(likedSet.has(id)){btn.classList.add('pop');spawnPostBurst(btn);setTimeout(()=>btn.classList.remove('pop'),450);}
   await updateVideo(id,{likes:v.likes,dislikes:v.dislikes});
 }
 async function toggleShortDislike(id,btn){
@@ -380,6 +381,7 @@ async function toggleShortDislike(id,btn){
   const item=btn.closest('.short-item');
   const lbtn=item?.querySelector('.short-sidebar button:nth-child(1)');
   if(lbtn){lbtn.classList.toggle('liked',likedSet.has(id));lbtn.querySelector('.short-like-count').textContent=v.likes||0;}
+  if(dislikedSet.has(id)){btn.classList.add('pop');spawnPostBurst(btn);setTimeout(()=>btn.classList.remove('pop'),450);}
   await updateVideo(id,{likes:v.likes,dislikes:v.dislikes});
 }
 function shareShort(id){
@@ -649,15 +651,8 @@ function toggleLike(){
   document.getElementById('lc').textContent=cur.likes;
   document.getElementById('lbtn').className='like-btn'+(likedSet.has(cur.id)?' liked':'');
   document.getElementById('dbtn').className='dislike-btn'+(dislikedSet.has(cur.id)?' liked':'');
-  if(!liked)popEffect('lbtn','lc');
+  if(!liked)animateLikeButton('lbtn','lc');
   const v=videos.find(x=>x.id===cur.id);if(v){v.likes=cur.likes;v.dislikes=cur.dislikes||0;}render();
-}
-
-function popEffect(btnId,countId){
-  const btn=document.getElementById(btnId);
-  const count=countId?document.getElementById(countId):null;
-  if(btn){btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop');setTimeout(()=>btn.classList.remove('pop'),320);}
-  if(count){count.classList.remove('pop');void count.offsetWidth;count.classList.add('pop');setTimeout(()=>count.classList.remove('pop'),300);}
 }
 
 function toggleDislike(){
@@ -670,7 +665,7 @@ function toggleDislike(){
   document.getElementById('lc').textContent=cur.likes||0;
   document.getElementById('lbtn').className='like-btn'+(likedSet.has(cur.id)?' liked':'');
   document.getElementById('dbtn').className='dislike-btn'+(dislikedSet.has(cur.id)?' liked':'');
-  if(!disliked)popEffect('dbtn',null);
+  if(!disliked)animateLikeButton('dbtn',null);
   const v=videos.find(x=>x.id===cur.id);if(v){v.likes=cur.likes||0;v.dislikes=cur.dislikes;}render();
 }
 
