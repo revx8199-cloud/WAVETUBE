@@ -887,7 +887,7 @@ async function showChannel(userId,nameIn,avatar,email){
     <div class="channel-grid" id="channel-grid" style="display:none"></div>
     <div id="channel-shorts-container" style="display:none"></div>
     <div id="posts-container" style="display:none"></div>
-    <div style="padding:0 24px 20px"><button class="abtn" onclick="showHome()">← ${t('btn_back')}</button></div>`;
+    <div style="padding:0 24px 20px"><button class="abtn" onclick="showHome()"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>${t('btn_back')}</button></div>`;
 
   renderChannelHome();
   const cg=document.getElementById('channel-grid');
@@ -900,6 +900,9 @@ async function showChannel(userId,nameIn,avatar,email){
       ${th?`<img src="${esc(th)}" alt="${esc(v.title)}" onerror="this.style.display='none'">`:'<div class="no-thumb">🎬</div>'}
       <div class="play-ov"><div class="pb">▶</div></div>
       ${v.dur?`<div class="dur">${v.dur}</div>`:''}
+      ${currentUser&&(currentUser.id===v.user_id||isAdmin())?`<button class="del" onclick="event.stopPropagation();askDelete(${v.id})">🗑</button>`:''}
+      ${currentUser&&(currentUser.id===v.user_id||isAdmin())?`<button class="del" style="top:6px;right:40px;background:rgba(30,100,255,.75)" onclick="event.stopPropagation();openEditModal(${v.id})"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>`:''}
+      <button class="del" style="display:flex;top:6px;left:6px;right:auto" onclick="event.stopPropagation();toggleCardMenu('${jsesc(v.id)}',this)">⋮</button>
     </div>
     <div class="card-info" style="padding:10px 4px">
       <h3>${esc(v.title)}</h3>
