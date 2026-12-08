@@ -1754,30 +1754,10 @@ function showTrending(){
   setSlabel('flame',t('page_trending'));
   const sorted=[...videos].filter(isDiscoverable).sort((a,b)=>(b.views||0)-(a.views||0));
   const g=document.getElementById('grid');
-  g.innerHTML='';
-  sorted.forEach(v=>{
-    const th=thumbFor(v);
-    const uname=getUserName(v);
-    const ucol=getUserColor(v.user_id||v.user_email||'');
-    const cachedProfile=profileCache[v.user_id||''];
-    const avatarUrl=v.user_avatar||cachedProfile?.avatar||'';
-    const el=document.createElement('div');
-    el.className='card';
-    el.innerHTML=`<div class="thumb">
-      ${th?`<img src="${esc(th)}" alt="${esc(v.title)}" onerror="this.style.display='none'">`:'<div class="no-thumb">🎬</div>'}
-      <div class="play-ov"><div class="pb">▶</div></div>
-      ${v.dur?`<div class="dur">${v.dur}</div>`:''}
-    </div>
-    <div class="card-bottom">
-      ${avatarUrl
-        ?`<img src="${esc(avatarUrl)}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;cursor:pointer" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" onclick="event.stopPropagation();showChannel('${jsesc(v.user_id||'')}','${jsesc(uname)}','${jsesc(avatarUrl)}','${jsesc(v.user_email||'')}')"><div class="card-avatar-placeholder" style="background:${ucol};display:none;cursor:pointer" onclick="event.stopPropagation();showChannel('${jsesc(v.user_id||'')}','${jsesc(uname)}','','${jsesc(v.user_email||'')}')">${uname[0].toUpperCase()}</div>`
-        :`<div class="card-avatar-placeholder" style="background:${ucol};cursor:pointer" onclick="event.stopPropagation();showChannel('${jsesc(v.user_id||'')}','${jsesc(uname)}','','${jsesc(v.user_email||'')}')">${uname[0].toUpperCase()}</div>`
-      }
-      <div class="card-info"><h3>${esc(v.title)}</h3><div class="channel-name">${esc(uname)}</div><p>${viewsLabel(v)} · ${v.likes||0} ${likeIcon()} · ${relativeDate(v.created_at)}</p></div>
-    </div>`;
-    el.onclick=()=>openP(v.id);
-    g.appendChild(el);
-  });
+  // Ta sama karta co na stronie głównej (appendVideoCards) - ma menu ⋮
+  // (zapisz/playlista/obejrzę później/pobierz/udostępnij/zgłoś) + edycję/
+  // usuwanie dla właściciela, czego ręcznie budowana karta tutaj nie miała.
+  renderVideoCards(sorted,g);
 }
 
 
