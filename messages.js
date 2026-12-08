@@ -211,13 +211,13 @@ async function loadBlockedUsers(){
 }
 
 function blockTimeLeft(expiresAt){
-  if(!expiresAt)return'na zawsze';
+  if(!expiresAt)return t('msg_block_forever');
   const ms=new Date(expiresAt)-new Date();
   if(ms<=0)return'';
   const h=Math.ceil(ms/3600000);
-  if(h<24)return`jeszcze ${h} godz.`;
+  if(h<24)return t('msg_block_hours_left').replace('{h}',h);
   const d=Math.ceil(h/24);
-  return`jeszcze ${d} dni`;
+  return t('msg_block_days_left').replace('{d}',d);
 }
 
 function closeMessages(){
@@ -281,7 +281,7 @@ async function loadConvList(){
       ${avatar?`<img class="msg-conv-av" src="${esc(avatar)}" style="cursor:pointer" onclick="event.stopPropagation();closeMessages();showChannel('${jsesc(otherId)}','${jsesc(name)}','${jsesc(avatar)}','${jsesc(email)}')" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`:''}
       <div class="msg-conv-av-ph" style="background:#cc0000;cursor:pointer;${avatar?'display:none':''}" onclick="event.stopPropagation();closeMessages();showChannel('${jsesc(otherId)}','${jsesc(name)}','${jsesc(avatar)}','${jsesc(email)}')">${(name||'?')[0].toUpperCase()}</div>
       <div class="msg-conv-info">
-        <div class="msg-conv-name" style="cursor:pointer" onclick="event.stopPropagation();closeMessages();showChannel('${jsesc(otherId)}','${jsesc(name)}','${jsesc(avatar)}','${jsesc(email)}')">${esc(name)}${verifiedBadge(email,otherId)}${isBlocked?' <span style="color:#cc0000;font-size:11px">🚫 zablokowany</span>':''}</div>
+        <div class="msg-conv-name" style="cursor:pointer" onclick="event.stopPropagation();closeMessages();showChannel('${jsesc(otherId)}','${jsesc(name)}','${jsesc(avatar)}','${jsesc(email)}')">${esc(name)}${verifiedBadge(email,otherId)}${isBlocked?` <span style="color:#cc0000;font-size:11px;display:inline-flex;align-items:center;gap:3px"><svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z"/></svg>${t('msg_blocked_badge')}</span>`:''}</div>
         <div class="msg-conv-last">${m.image_url?'📷 '+t('photo_label'):m.audio_url?'🎤 '+t('voice_msg_preview'):esc(m.text.substring(0,40))}</div>
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
@@ -337,7 +337,7 @@ function renderChatHeader(){
       </div>
     </div>
     ${isBlocked?`<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;padding:30px;text-align:center;color:var(--text-tertiary);gap:10px">
-        <div style="font-size:32px">🚫</div>
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="#cc0000"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z"/></svg>
         <div>${t('msg_you_blocked')}<br><span style="font-size:12px;color:var(--text-tertiary)">${blockTimeLeft(expiresAt)}</span></div>
         <button onclick="unblockUser()" style="margin-top:6px;background:var(--border-soft);border:none;color:var(--text-primary);padding:8px 18px;border-radius:20px;cursor:pointer;font-size:13px">${t('msg_unblock_btn')}</button>
       </div>`
@@ -383,7 +383,7 @@ async function blockUser(hours){
   await loadBlockedUsers();
   renderChatHeader();
   loadConvList();
-  toast('Użytkownik zablokowany 🚫');
+  toast(t('msg_user_blocked_toast')+'<svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-left:4px" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z"/></svg>',true);
 }
 
 async function unblockUser(){
@@ -425,7 +425,7 @@ async function loadMessages(){
   const list=document.getElementById('msg-msgs-list');
   if(!list)return;
   if(!data||!data.length){
-    list.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#555;font-size:13px">Brak wiadomości. Przywitaj się! 👋</div>';
+    list.innerHTML=`<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#555;font-size:13px">${t('msg_list_empty')}</div>`;
     return;
   }
   const wasAtBottom=list.scrollHeight-list.scrollTop-list.clientHeight<60;
@@ -599,7 +599,7 @@ async function deleteChatMsg(msgId){
 async function sendChatMsg(){
   if(!currentUser||!currentConvId||!currentOtherUser)return;
   if(isMutedNow()){toast(muteToastMsg());return;}
-  if(blockedUsers[currentOtherUser.id]){toast('Odblokuj użytkownika żeby wysłać wiadomość');return;}
+  if(blockedUsers[currentOtherUser.id]){toast(t('msg_unblock_to_send'));return;}
   const inp=document.getElementById('msg-inp');
   const txt=inp?.value.trim();
   if(!txt)return;
@@ -651,7 +651,7 @@ async function sendChatImage(file){
   if(!file)return;
   if(!currentUser||!currentConvId||!currentOtherUser)return;
   if(isMutedNow()){toast(muteToastMsg());return;}
-  if(blockedUsers[currentOtherUser.id]){toast('Odblokuj użytkownika żeby wysłać wiadomość');return;}
+  if(blockedUsers[currentOtherUser.id]){toast(t('msg_unblock_to_send'));return;}
   if(file.size>20*1024*1024){toast('Zdjęcie za duże (max 20MB)');return;}
   const dataUrl=await readFileAsDataUrl(file);
   const meta=currentUser.user_metadata;
@@ -682,7 +682,7 @@ async function toggleVoiceRecording(){
   if(!currentUser||!currentConvId||!currentOtherUser)return;
   if(voiceRecorder&&voiceRecorder.state==='recording'){stopVoiceRecording();return;}
   if(isMutedNow()){toast(muteToastMsg());return;}
-  if(blockedUsers[currentOtherUser.id]){toast('Odblokuj użytkownika żeby wysłać wiadomość');return;}
+  if(blockedUsers[currentOtherUser.id]){toast(t('msg_unblock_to_send'));return;}
   try{
     voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
   }catch(e){toast('Brak dostępu do mikrofonu');return;}
