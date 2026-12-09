@@ -411,7 +411,7 @@ const SLABEL_ICONS={
   bookmark:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4V3z"/></svg>',
   clock:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
   megaphone:'<svg viewBox="0 -960 960 960" width="20" height="20" fill="currentColor"><path d="M720-440v-80h160v80H720Zm48 280-128-96 48-64 128 96-48 64Zm-80-480-48-64 128-96 48 64-128 96ZM200-200v-160h-40q-33 0-56.5-23.5T80-440v-80q0-33 23.5-56.5T160-600h160l200-120v480L320-360h-40v160h-80Zm360-146v-268q27 24 43.5 58.5T620-480q0 41-16.5 75.5T560-346Z"/></svg>',
-  flame:'<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.176 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.313-1.172c.628.465 1.35.81 2.133 1.001a5.235 5.235 0 0 1-.421-1.425c-.223-1.243.082-2.521.845-3.651.577-.84 1.473-1.436 2.4-2.012.138-.085.277-.17.413-.258a3.748 3.748 0 0 1 1.943 7.517Z"/></svg>'
+  flame:'<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M13.5 1c.3 2 .8 3.8.8 5.6 0 2.1-1.4 3.6-3.1 3.6-1.8 0-3.2-1.5-3.2-3.5 0-.1 0-.3.1-.5C5.6 8.7 4 11.7 4 15c0 4.4 3.6 8 8 8s8-3.6 8-8c0-5-3.1-9.6-6.5-14z"/></svg>'
 };
 function setSlabel(iconKey,label){
   document.getElementById('slabel').innerHTML=`<span style="display:flex;align-items:center;gap:8px">${SLABEL_ICONS[iconKey]||''}<span>${esc(label)}</span></span>`;
